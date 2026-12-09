@@ -1,0 +1,2749 @@
+<!DOCTYPE html>
+<html lang="et" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Fitly">
+    <meta name="theme-color" content="#0D0D0D">
+    <title>Fitly — Isiklik Treening & Toitumine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+                    colors: {
+                        pureBlack: '#0D0D0D',
+                        cardGrey: '#1A1A1A',
+                        cardSubtle: '#222222',
+                        borderGrey: '#2C2C2E',
+                        mutedText: '#8E8E93'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #050505;
+            color: #FFFFFF;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        /* iPhone Safari suumib sisse, kui sisendi font on alla 16px */
+        input, select, textarea { font-size: 16px !important; }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: #0D0D0D; }
+        ::-webkit-scrollbar-thumb { background: #2C2C2E; border-radius: 9999px; }
+
+        input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+        input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: #2C2C2E; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF;
+            margin-top: -10px; box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+
+        @keyframes scanLine {
+            0%, 100% { top: 18%; opacity: 0.7; }
+            50% { top: 80%; opacity: 1; }
+        }
+        .scan-laser {
+            position: absolute; left: 10%; right: 10%; height: 2px; background: #FFFFFF;
+            box-shadow: 0 0 12px #FFFFFF, 0 0 24px rgba(255,255,255,0.6);
+            animation: scanLine 2s infinite ease-in-out;
+        }
+
+        .muscle-zone { transition: fill 0.25s ease, opacity 0.2s ease, stroke 0.2s ease; cursor: pointer; }
+        .muscle-zone:hover { opacity: 0.85; stroke: #FFFFFF; stroke-width: 1.5; }
+        .muscle-active { stroke: #FFFFFF !important; stroke-width: 2 !important; }
+
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+        .nav-safe { padding-bottom: calc(0.625rem + env(safe-area-inset-bottom)); }
+    </style>
+</head>
+<body class="min-h-screen flex justify-center">
+
+    <div id="appShell" class="w-full max-w-md bg-pureBlack min-h-screen flex flex-col relative border-x border-zinc-900 shadow-2xl">
+
+        <!-- Toast -->
+        <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+            <div class="bg-white text-black px-4 py-2.5 rounded-full shadow-2xl text-xs font-bold tracking-tight max-w-[90vw] text-center">
+                <span id="toastText">Salvestatud</span>
+            </div>
+        </div>
+
+        <!-- ==================== PLAANI VIISARD ==================== -->
+        <div id="wizardOverlay" class="hidden fixed inset-0 z-50 bg-pureBlack flex flex-col max-w-md mx-auto">
+            <div class="px-5 pt-5 pb-3 flex items-center gap-4">
+                <button onclick="prevWizardStep()" id="wizBackBtn" aria-label="Tagasi" class="w-8 h-8 flex items-center justify-center text-white hover:bg-cardGrey rounded-full transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <div class="flex-1 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                    <div id="wizProgressBar" class="h-full bg-white rounded-full transition-all duration-300" style="width: 14%"></div>
+                </div>
+                <button onclick="closeWizard()" class="text-xs text-mutedText hover:text-white font-medium">Sulge</button>
+            </div>
+            <div id="wizardContent" class="flex-1 overflow-y-auto px-5 pb-28"></div>
+            <div class="p-5 bg-gradient-to-t from-pureBlack via-pureBlack to-transparent nav-safe">
+                <button onclick="nextWizardStep()" id="wizNextBtn" class="w-full py-4 rounded-full bg-white hover:bg-zinc-200 active:scale-[0.99] text-black font-bold text-base transition shadow-lg">Jätka</button>
+            </div>
+        </div>
+
+        <!-- ==================== PÄIS ==================== -->
+        <header id="mainHeader" class="sticky top-0 z-30 bg-pureBlack/90 backdrop-blur-md px-5 pt-4 pb-3 flex items-center justify-between border-b border-zinc-900">
+            <div>
+                <h1 id="headerPageTitle" class="text-xl font-extrabold tracking-tight text-white">Sinu toitumisplaan</h1>
+                <p id="headerPageSub" class="text-xs text-mutedText mt-0.5"></p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openScannerModal()" class="px-3 py-2 rounded-full bg-white text-black font-bold text-xs flex items-center gap-1.5 hover:bg-zinc-200 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+                    Skaneeri
+                </button>
+            </div>
+        </header>
+
+        <!-- ==================== TAB 1: TOITUMINE ==================== -->
+        <main id="tab-nutrition" class="fade-in flex-1 px-5 pt-4 pb-32 space-y-4">
+
+            <!-- Päeva valik -->
+            <div class="flex items-center justify-between">
+                <button onclick="shiftViewDate(-1)" aria-label="Eelmine päev" class="w-10 h-10 rounded-full bg-cardGrey border border-borderGrey text-white text-lg">‹</button>
+                <div class="text-center">
+                    <span id="viewDateLabel" class="text-sm font-bold text-white block">Täna</span>
+                    <span id="viewDateSub" class="text-[11px] text-mutedText"></span>
+                </div>
+                <button onclick="shiftViewDate(1)" id="nextDayBtn" aria-label="Järgmine päev" class="w-10 h-10 rounded-full bg-cardGrey border border-borderGrey text-white text-lg">›</button>
+            </div>
+
+            <p class="text-xs text-mutedText leading-relaxed">
+                Arvutatud sinu keha, liikumise, trennide ja valitud tempo põhjal.
+            </p>
+
+            <!-- Kalorimõõdik -->
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60">
+                <div class="flex items-center justify-between">
+                    <div class="text-center w-20">
+                        <span id="calSurplusVal" class="text-base font-bold text-white block">–</span>
+                        <span id="calSurplusLabel" class="text-[11px] text-mutedText">Ülejääk</span>
+                    </div>
+                    <div class="relative flex flex-col items-center justify-center">
+                        <svg viewBox="0 0 180 105" class="w-44 h-24 overflow-visible">
+                            <path d="M 18 90 A 72 72 0 0 1 162 90" fill="none" stroke="#2C2C2E" stroke-width="10" stroke-linecap="round" />
+                            <path id="calArcFill" d="M 18 90 A 72 72 0 0 1 162 90" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="226" class="transition-all duration-500" />
+                            <circle id="calArcDot" cx="18" cy="90" r="5.5" fill="#FFFFFF" />
+                        </svg>
+                        <div class="-mt-11 text-center">
+                            <span id="calRemainingBig" class="text-3xl font-extrabold tracking-tight text-white block">–</span>
+                            <span id="calRemainingLabel" class="text-xs text-mutedText font-medium">Alles</span>
+                        </div>
+                    </div>
+                    <div class="text-center w-20">
+                        <span id="calEatenVal" class="text-base font-bold text-white block">0</span>
+                        <span class="text-[11px] text-mutedText">Söödud</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 mt-7 pt-2">
+                    <div class="text-center">
+                        <span class="text-xs font-semibold text-white block mb-2">Valk</span>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-2"><div id="barProt" class="h-full bg-white rounded-full transition-all duration-300" style="width: 0%"></div></div>
+                        <span id="textProt" class="text-xs font-bold text-white">0 / –</span>
+                    </div>
+                    <div class="text-center">
+                        <span class="text-xs font-semibold text-white block mb-2">Rasv</span>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-2"><div id="barFat" class="h-full bg-white rounded-full transition-all duration-300" style="width: 0%"></div></div>
+                        <span id="textFat" class="text-xs font-bold text-white">0 / –</span>
+                    </div>
+                    <div class="text-center">
+                        <span class="text-xs font-semibold text-white block mb-2">Süsivesikud</span>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-2"><div id="barCarb" class="h-full bg-white rounded-full transition-all duration-300" style="width: 0%"></div></div>
+                        <span id="textCarb" class="text-xs font-bold text-white">0 / –</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vitamiinid ja mineraalid -->
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white">Vitamiinid ja mineraalid</h2>
+                        <p class="text-xs text-mutedText mt-0.5">Toit (kui tootja andmed olemas) + sinu tabletid, võrreldes päevanormiga</p>
+                    </div>
+                    <button onclick="toggleExtraVitamins()" id="vitToggleBtn" class="text-xs text-white underline font-medium shrink-0">Rohkem</button>
+                </div>
+                <div id="vitaminsList" class="divide-y divide-zinc-800/80 pt-1"></div>
+                <p class="text-[10px] text-mutedText leading-relaxed pt-1">Normid: USA NIH soovituslikud päevaannused täiskasvanule (sugu ja vanus profiilist). "Ülempiir" on ohutu ülempiir. Hinnangud, mitte arsti nõu.</p>
+            </div>
+
+            <!-- Toidulisandid -->
+            <div id="suppCard" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-2"></div>
+
+            <!-- Skanneri nupp -->
+            <button onclick="openScannerModal()" class="w-full py-3.5 px-4 rounded-2xl bg-cardGrey hover:bg-cardSubtle border border-borderGrey flex items-center justify-between transition">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-white text-black flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+                    </div>
+                    <div class="text-left">
+                        <span class="text-sm font-bold text-white block">Skaneeri vöötkood või otsi toodet</span>
+                        <span class="text-xs text-mutedText">Open Food Facts andmebaas + kiirvalikud</span>
+                    </div>
+                </div>
+                <span class="text-white text-lg">›</span>
+            </button>
+
+            <div id="mealsContainer" class="space-y-3"></div>
+        </main>
+
+        <!-- ==================== TAB 2: TRENN ==================== -->
+        <main id="tab-workouts" class="fade-in hidden flex-1 px-5 pt-4 pb-32 space-y-4">
+            <div id="activeSessionBox" class="hidden bg-cardGrey rounded-3xl p-5 border border-white/40 space-y-4">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                    <div>
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-white">Aktiivne trenn</span>
+                        <h2 id="activeWorkoutName" class="text-lg font-extrabold text-white mt-0.5"></h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="finishWorkout()" class="px-4 py-2 rounded-full bg-white text-black font-bold text-xs hover:bg-zinc-200 transition">Lõpeta</button>
+                        <button onclick="cancelWorkout()" aria-label="Katkesta trenn" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText hover:text-white flex items-center justify-center text-xs">✕</button>
+                    </div>
+                </div>
+
+                <div class="bg-pureBlack rounded-2xl p-3 border border-borderGrey flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] text-mutedText block">Puhkepaus</span>
+                        <span id="timerText" class="text-lg font-mono font-bold text-white">02:00</span>
+                    </div>
+                    <div class="flex gap-1.5">
+                        <button onclick="setRestPreset(90)" class="px-2.5 py-2 rounded-xl bg-cardGrey text-xs font-semibold text-white">90s</button>
+                        <button onclick="setRestPreset(120)" class="px-2.5 py-2 rounded-xl bg-cardGrey text-xs font-semibold text-white">2m</button>
+                        <button onclick="setRestPreset(180)" class="px-2.5 py-2 rounded-xl bg-cardGrey text-xs font-semibold text-white">3m</button>
+                        <button onclick="stopTimer()" aria-label="Peata taimer" class="px-2.5 py-2 rounded-xl bg-zinc-800 text-xs text-mutedText">■</button>
+                    </div>
+                </div>
+
+                <div id="activeExercisesContainer" class="space-y-3"></div>
+
+                <button onclick="openExPicker('add')" class="w-full py-3 rounded-2xl border border-dashed border-zinc-700 text-xs font-semibold text-mutedText hover:text-white hover:border-white transition">
+                    + Lisa harjutus
+                </button>
+            </div>
+
+            <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 flex items-center justify-between gap-3">
+                <div>
+                    <span id="planBadgeText" class="text-xs font-bold text-white"></span>
+                    <p id="planSplitSub" class="text-[11px] text-mutedText mt-0.5"></p>
+                </div>
+                <button onclick="openWizard(6)" class="px-3 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white transition shrink-0">Muuda</button>
+            </div>
+
+            <div id="programBar" class="flex gap-2"></div>
+            <div id="workoutDaysList" class="space-y-3"></div>
+
+            <div class="pt-2 space-y-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-mutedText">Logitud trennid</h3>
+                <div id="loggedWorkoutsList" class="space-y-2"></div>
+            </div>
+        </main>
+
+        <!-- ==================== TAB 3: LIHASED ==================== -->
+        <main id="tab-muscles" class="fade-in hidden flex-1 px-5 pt-4 pb-32 space-y-4">
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60">
+                <div class="flex items-start gap-3.5 mb-3">
+                    <div class="w-9 h-9 rounded-xl bg-zinc-800 flex items-center justify-center shrink-0 mt-0.5">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h2v8H4V8zm14 0h2v8h-2V8zM7 11h10v2H7v-2zM2 10h2v4H2v-4zm18 0h2v4h-2v-4z"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Seeriate siht lihase kohta nädalas</h2>
+                        <p class="text-xs text-mutedText">Suured lihased 10–15, väikesed vähem • 0–1 kordust enne väsimust</p>
+                    </div>
+                </div>
+                <div class="mt-2">
+                    <svg viewBox="0 0 300 95" class="w-full h-24 overflow-visible">
+                        <rect x="100" y="10" width="50" height="68" fill="#262629" rx="4" />
+                        <text x="125" y="24" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold">10–15</text>
+                        <line x1="10" y1="78" x2="290" y2="78" stroke="#3A3A3C" stroke-width="1" />
+                        <path d="M 10 78 Q 65 22, 150 18 T 290 15" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+                        <text x="10" y="91" fill="#8E8E93" font-size="9">0</text>
+                        <text x="100" y="91" fill="#8E8E93" font-size="9">10</text>
+                        <text x="195" y="91" fill="#8E8E93" font-size="9">20</text>
+                        <text x="278" y="91" fill="#8E8E93" font-size="9">30</text>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60">
+                <div class="flex items-center justify-between mb-3 gap-2">
+                    <div>
+                        <h3 class="text-base font-bold text-white">Lihaste maht</h3>
+                        <p id="muscleRangeSub" class="text-xs text-mutedText">Logitud seeriad viimase 7 päeva jooksul</p>
+                    </div>
+                    <div class="bg-pureBlack p-1 rounded-full border border-borderGrey flex text-xs font-semibold shrink-0">
+                        <button id="rng7" onclick="setMuscleDays(7)" class="px-3 py-1 rounded-full bg-white text-black transition">7 p</button>
+                        <button id="rng28" onclick="setMuscleDays(28)" class="px-3 py-1 rounded-full text-mutedText hover:text-white transition">4 n</button>
+                        <button id="rng56" onclick="setMuscleDays(56)" class="px-3 py-1 rounded-full text-mutedText hover:text-white transition">8 n</button>
+                    </div>
+                </div>
+
+                <div class="bg-pureBlack px-3.5 py-2.5 rounded-2xl border border-borderGrey/70 mb-3">
+                    <div class="h-2 rounded-full" style="background: linear-gradient(90deg, rgb(63,63,70), rgb(245,158,11), rgb(52,211,153))"></div>
+                    <div class="flex justify-between text-[10px] text-mutedText mt-1"><span>0 seeriat</span><span>pool sihist</span><span>siht täidetud</span></div>
+                </div>
+
+                <div class="flex justify-center gap-2 py-1">
+                    <svg id="bodySvgFront" viewBox="0 0 220 360" class="w-1/2 h-auto" style="max-width: 190px"></svg>
+                    <svg id="bodySvgBack" viewBox="0 0 220 360" class="w-1/2 h-auto" style="max-width: 190px"></svg>
+                </div>
+                <p class="text-[11px] text-mutedText text-center">Eest (vasakul) ja tagant (paremal). Puuduta lihast, et näha mahtu ja edenemist.</p>
+
+                <div class="bg-pureBlack rounded-2xl p-4 border border-borderGrey mt-2">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span id="muscleStatusTag" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400"></span>
+                            <h4 id="muscleFocusTitle" class="text-base font-extrabold text-white mt-1"></h4>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] text-mutedText block">Nädala maht</span>
+                            <span id="muscleFocusSets" class="text-sm font-bold text-white"></span>
+                        </div>
+                    </div>
+                    <p id="muscleFocusAdvice" class="text-xs text-mutedText mt-2 leading-relaxed"></p>
+                    <div id="muscleTrend" class="mt-3"></div>
+                    <div id="muscleProgress" class="mt-3"></div>
+                </div>
+            </div>
+
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3">
+                <h3 class="text-sm font-bold text-white">Kõik lihasgrupid (viimased 7 päeva)</h3>
+                <div id="allMusclesBreakdown" class="space-y-2.5"></div>
+            </div>
+        </main>
+
+        <!-- ==================== TAB 4: PLAAN ==================== -->
+        <main id="tab-plan" class="fade-in hidden flex-1 px-5 pt-4 pb-32 space-y-4">
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <span class="text-xs text-mutedText">Praegune kaal → Eesmärk</span>
+                        <h2 class="text-2xl font-extrabold text-white mt-0.5"><span id="profCurrentKg">–</span> kg <span class="text-mutedText font-normal text-base">→ <span id="profGoalKg">–</span> kg</span></h2>
+                    </div>
+                    <span id="profTargetDateBadge" class="px-3 py-1 rounded-full bg-pureBlack border border-borderGrey text-xs font-semibold text-white text-center"></span>
+                </div>
+
+                <div class="flex gap-2">
+                    <input type="text" inputmode="decimal" id="newWeightInput" placeholder="Sisesta uus kaal (kg)" class="flex-1 min-w-0 bg-pureBlack border border-borderGrey rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white">
+                    <button onclick="recordWeight()" class="px-5 py-3 rounded-2xl bg-white text-black font-bold text-xs hover:bg-zinc-200 transition">Salvesta</button>
+                </div>
+
+                <div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey/70">
+                    <svg id="weightSvgChart" viewBox="0 0 300 105" class="w-full h-28 overflow-visible"></svg>
+                </div>
+            </div>
+
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3">
+                <h3 class="text-base font-bold text-white">Sinu isiklik plaan</h3>
+                <p id="planSummaryOverview" class="text-xs text-mutedText leading-relaxed"></p>
+                <button onclick="openWizard(1)" class="w-full py-3.5 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm transition">Seadista plaan uuesti (7 sammu)</button>
+            </div>
+
+            <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3">
+                <h3 class="text-base font-bold text-white">Varukoopia</h3>
+                <p class="text-xs text-mutedText leading-relaxed">Kõik andmed on ainult selles telefonis. Salvesta aeg-ajalt varukoopia, et logi ei kaoks, kui brauseri andmed puhastatakse või telefon vahetub.</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="exportData()" class="py-3 rounded-full bg-white text-black font-bold text-xs">Ekspordi</button>
+                    <button onclick="document.getElementById('importFile').click()" class="py-3 rounded-full bg-pureBlack border border-borderGrey text-white font-bold text-xs">Impordi</button>
+                </div>
+                <input type="file" id="importFile" accept="application/json,.json" class="hidden" onchange="importData(this)">
+            </div>
+        </main>
+
+        <!-- ==================== NAVIGATSIOON ==================== -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-pureBlack/95 backdrop-blur-lg border-t border-zinc-900 px-3 pt-2.5 nav-safe flex justify-around items-center z-40">
+            <button onclick="switchMainTab('nutrition')" id="navBtn-nutrition" class="flex flex-col items-center gap-1 py-1 px-3 text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v8a3 3 0 003 3h0a3 3 0 003-3V3M6 3v18M17 3c-2 2-3 4.5-3 7s1 4 3 4v7"/></svg>
+                <span class="text-[10px] font-semibold">Toitumine</span>
+            </button>
+            <button onclick="switchMainTab('workouts')" id="navBtn-workouts" class="flex flex-col items-center gap-1 py-1 px-3 text-mutedText hover:text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h2v8H4V8zm14 0h2v8h-2V8zM7 11h10v2H7v-2zM2 10h2v4H2v-4zm18 0h2v4h-2v-4z"/></svg>
+                <span class="text-[10px] font-semibold">Trenn</span>
+            </button>
+            <button onclick="switchMainTab('muscles')" id="navBtn-muscles" class="flex flex-col items-center gap-1 py-1 px-3 text-mutedText hover:text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                <span class="text-[10px] font-semibold">Lihased</span>
+            </button>
+            <button onclick="switchMainTab('plan')" id="navBtn-plan" class="flex flex-col items-center gap-1 py-1 px-3 text-mutedText hover:text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                <span class="text-[10px] font-semibold">Plaan</span>
+            </button>
+        </nav>
+
+        <!-- ==================== SKANNER / OTSING ==================== -->
+        <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+            <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-extrabold text-white">Toidu skanner & otsing</h3>
+                    <button onclick="closeScannerModal()" aria-label="Sulge" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText hover:text-white flex items-center justify-center">✕</button>
+                </div>
+
+                <div class="relative w-full h-44 bg-pureBlack rounded-2xl border border-borderGrey overflow-hidden flex flex-col items-center justify-center">
+                    <video id="scannerVideo" class="absolute inset-0 w-full h-full object-cover hidden" playsinline muted autoplay></video>
+                    <div class="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-white rounded-tl"></div>
+                    <div class="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-white rounded-tr"></div>
+                    <div class="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-white rounded-bl"></div>
+                    <div class="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-white rounded-br"></div>
+                    <div id="scanLaser" class="scan-laser hidden"></div>
+
+                    <div id="camStartPrompt" class="z-10 text-center px-4 space-y-2">
+                        <p class="text-xs text-mutedText">Suuna kaamera vöötkoodile</p>
+                        <div class="flex gap-2 justify-center">
+                            <button onclick="enableBarcodeCamera()" class="px-4 py-2 rounded-full bg-white text-black font-bold text-xs">Lülita kaamera sisse</button>
+                            <button onclick="document.getElementById('barcodePhoto').click()" class="px-4 py-2 rounded-full bg-zinc-800 text-white font-bold text-xs">Tee pilt</button>
+                        </div>
+                    </div>
+                    <input type="file" id="barcodePhoto" accept="image/*" capture="environment" class="hidden" onchange="scanFromPhoto(this)">
+                </div>
+
+                <div class="flex gap-2">
+                    <input type="text" id="foodQueryInput" placeholder="Triipkood või toote nimi..." class="flex-1 min-w-0 bg-pureBlack border border-borderGrey rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white">
+                    <button onclick="queryOpenFoodFacts()" class="px-4 py-2.5 rounded-2xl bg-white text-black font-bold text-xs">Otsi</button>
+                </div>
+
+                <p id="scanStatus" class="hidden text-[11px] text-mutedText"></p>
+                <p id="foodMsg" class="hidden text-xs rounded-xl px-3 py-2"></p>
+                <div id="foodResults" class="hidden space-y-1.5"></div>
+
+                <div>
+                    <span class="text-[11px] text-mutedText block mb-1.5">Kiirvalik (100g kohta):</span>
+                    <div id="estonianPresets" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div id="foundProductCard" class="hidden bg-pureBlack border border-white/30 rounded-2xl p-4 space-y-3">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase text-mutedText">Valitud toode (100g)</span>
+                            <h4 id="foundName" class="text-sm font-bold text-white mt-0.5">Toode</h4>
+                        </div>
+                        <span id="foundKcal100" class="text-xs font-extrabold bg-cardGrey px-2.5 py-1 rounded-full text-white shrink-0">0 kcal</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs bg-cardGrey p-2.5 rounded-xl">
+                        <div>Valk: <strong id="foundProt" class="text-white">0g</strong></div>
+                        <div>Süsiv: <strong id="foundCarb" class="text-white">0g</strong></div>
+                        <div>Rasv: <strong id="foundFat" class="text-white">0g</strong></div>
+                    </div>
+                    <p id="foundMicro" class="text-[11px] text-mutedText"></p>
+                    <div class="flex items-end gap-2">
+                        <div class="w-24">
+                            <label class="text-[10px] text-mutedText block">Kogus (g)</label>
+                            <input type="number" inputmode="decimal" id="foundGrams" value="100" class="w-full bg-cardGrey border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white font-bold">
+                        </div>
+                        <div class="flex-1">
+                            <label class="text-[10px] text-mutedText block">Toidukord</label>
+                            <select id="foundMealTarget" class="w-full bg-cardGrey border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                                <option value="Hommikusöök">Hommikusöök</option>
+                                <option value="Lõunasöök">Lõunasöök</option>
+                                <option value="Õhtusöök">Õhtusöök</option>
+                                <option value="Vahepalad">Vahepalad</option>
+                            </select>
+                        </div>
+                        <button onclick="addFoundProductToMeal()" class="px-4 py-2.5 rounded-full bg-white text-black font-bold text-xs">Lisa</button>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-zinc-800">
+                    <button onclick="toggleCustomFoodForm()" class="text-xs text-mutedText hover:text-white underline">+ Sisesta toit käsitsi</button>
+                    <div id="customFoodForm" class="hidden mt-3 space-y-2.5">
+                        <input type="text" id="custName" placeholder="Toidu nimi (nt Kanafilee riisiga)" class="w-full bg-pureBlack border border-borderGrey rounded-xl px-3 py-2 text-xs text-white">
+                        <p class="text-[11px] text-mutedText">Kogu portsjoni väärtused (mitte 100 g kohta)</p>
+                        <div class="grid grid-cols-4 gap-2">
+                            <input type="text" inputmode="decimal" id="custKcal" placeholder="kcal" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                            <input type="text" inputmode="decimal" id="custProt" placeholder="Valk" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                            <input type="text" inputmode="decimal" id="custCarb" placeholder="Süsiv" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                            <input type="text" inputmode="decimal" id="custFat" placeholder="Rasv" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                        </div>
+                        <button onclick="saveCustomFood()" class="w-full py-2.5 rounded-full bg-white text-black font-bold text-xs">Salvesta toit</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== HARJUTUSE VALIK ==================== -->
+        <div id="exPickModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+            <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-3 max-h-[92vh] flex flex-col">
+                <div class="flex items-center justify-between">
+                    <h3 id="exPickTitle" class="text-base font-extrabold text-white">Lisa harjutus</h3>
+                    <button onclick="closeExPicker()" aria-label="Sulge" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText">✕</button>
+                </div>
+                <input type="text" id="pickQuery" oninput="renderPicker()" placeholder="Otsi inglise keeles (nt curl, row, squat)" class="w-full bg-pureBlack border border-borderGrey rounded-2xl px-3.5 py-3 text-xs text-white focus:outline-none focus:border-white">
+                <select id="pickMuscleSel" onchange="renderPicker()" class="w-full bg-pureBlack border border-borderGrey rounded-2xl px-3.5 py-3 text-xs text-white"></select>
+                <div id="pickEquipChips" class="flex flex-wrap gap-1.5"></div>
+                <p id="pickStatus" class="text-[11px] text-mutedText"></p>
+                <div id="pickResults" class="space-y-1.5 overflow-y-auto flex-1 min-h-[120px]"></div>
+                <div class="flex gap-2">
+                    
+                    <button onclick="addCustomByName()" class="flex-1 py-3 rounded-full bg-white text-black font-bold text-xs">Lisa oma nimega (ilma pildita)</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== HARJUTUSE INFO ==================== -->
+        <div id="exInfoModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+            <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-3 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 id="exInfoTitle" class="text-base font-extrabold text-white"></h3>
+                        <span id="exInfoMuscle" class="text-[11px] text-mutedText"></span>
+                    </div>
+                    <button onclick="closeExInfo()" aria-label="Sulge" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText shrink-0">✕</button>
+                </div>
+                <div id="exInfoBody" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- ==================== TOIDULISAND ==================== -->
+        <div id="suppModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+            <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-3.5 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between">
+                    <h3 id="suppModalTitle" class="text-base font-extrabold text-white">Lisa toidulisand</h3>
+                    <button onclick="closeSuppModal()" aria-label="Sulge" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText">✕</button>
+                </div>
+                <input type="text" id="suppName" placeholder="Nimi (nt D3-vitamiin, Multivitamiin)" class="w-full bg-pureBlack border border-borderGrey rounded-2xl px-3.5 py-3 text-xs text-white">
+                <p class="text-[11px] text-mutedText leading-relaxed">Sisesta, palju on <strong class="text-white">ühes tabletis</strong> (vaata pakendi etiketilt). Mittevajalikud väljad jäta tühjaks.</p>
+                <div id="suppFields" class="grid grid-cols-2 gap-2.5"></div>
+                <div class="flex gap-2">
+                    <button id="suppDeleteBtn" onclick="deleteSupp()" class="hidden px-4 py-3 rounded-full bg-zinc-800 text-rose-400 font-bold text-xs">Kustuta</button>
+                    <button onclick="saveSupp()" class="flex-1 py-3.5 rounded-full bg-white text-black font-bold text-xs">Salvesta</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ==================== KONSTANDID ====================
+        const STORE_KEY = 'fitly_personal_v3';
+        const MEAL_NAMES = ['Hommikusöök', 'Lõunasöök', 'Õhtusöök', 'Vahepalad'];
+        const MUSCLES = ['Rind', 'Esiõlg', 'Külgõlg', 'Tagaõlg', 'Trapets', 'Lai selg', 'Keskselg', 'Alaselg', 'Biitseps', 'Triitseps', 'Käsivarred', 'Kõht', 'Kvadriitseps', 'Tagareis', 'Tuharad', 'Sääred'];
+        const OLD_MUSCLE = { 'Selg': 'Lai selg', 'Õlad': 'Külgõlg', 'Jalad': 'Kvadriitseps' };
+        const fixMuscle = m => OLD_MUSCLE[m] || m;
+        const MONTHS_SHORT = ['jaan', 'veebr', 'märts', 'apr', 'mai', 'juuni', 'juuli', 'aug', 'sept', 'okt', 'nov', 'dets'];
+        const MONTHS_LONG = ['jaanuar', 'veebruar', 'märts', 'aprill', 'mai', 'juuni', 'juuli', 'august', 'september', 'oktoober', 'november', 'detsember'];
+        const WEEKDAYS = ['pühapäev', 'esmaspäev', 'teisipäev', 'kolmapäev', 'neljapäev', 'reede', 'laupäev'];
+
+        const bySex = (m, f) => p => (p.gender === 'Naine' ? f : m);
+
+        // Päevanormid: USA NIH soovituslikud päevaannused täiskasvanule (hinnangulised).
+        // ul = ohutu ülempiir; ulOn 'supp' = ülempiir kehtib ainult tablettidele, 'total' = toit + tabletid.
+        const NUTRIENTS = [
+            { key: 'vitA', name: 'A-vitamiin', short: 'A', unit: 'mcg', off: 'vitamin-a_100g', rda: bySex(900, 700), ul: 3000, ulOn: 'total', hint: 'mcg RAE' },
+            { key: 'vitC', name: 'C-vitamiin', short: 'C', unit: 'mg', off: 'vitamin-c_100g', rda: bySex(90, 75), ul: 2000, ulOn: 'total' },
+            { key: 'vitD', name: 'D-vitamiin', short: 'D', unit: 'mcg', off: 'vitamin-d_100g', rda: bySex(15, 15), ul: 100, ulOn: 'total', hint: '1 mcg = 40 IU' },
+            { key: 'vitE', name: 'E-vitamiin', short: 'E', unit: 'mg', off: 'vitamin-e_100g', rda: bySex(15, 15), ul: 1000, ulOn: 'supp' },
+            { key: 'vitK', name: 'K-vitamiin', short: 'K', unit: 'mcg', off: 'vitamin-k_100g', rda: bySex(120, 90), ul: null, ulOn: 'total' },
+            { key: 'b6', name: 'B6-vitamiin', short: 'B6', unit: 'mg', off: 'vitamin-b6_100g', rda: bySex(1.3, 1.3), ul: 100, ulOn: 'total' },
+            { key: 'b9', name: 'Foolhape (B9)', short: 'B9', unit: 'mcg', off: 'vitamin-b9_100g', rda: bySex(400, 400), ul: 1000, ulOn: 'supp' },
+            { key: 'b12', name: 'B12-vitamiin', short: 'B12', unit: 'mcg', off: 'vitamin-b12_100g', rda: bySex(2.4, 2.4), ul: null, ulOn: 'total' },
+            { key: 'ca', name: 'Kaltsium', short: 'Ca', unit: 'mg', off: 'calcium_100g', rda: bySex(1000, 1000), ul: 2500, ulOn: 'total' },
+            { key: 'fe', name: 'Raud', short: 'Fe', unit: 'mg', off: 'iron_100g', rda: bySex(8, 18), ul: 45, ulOn: 'total' },
+            { key: 'mg', name: 'Magneesium', short: 'Mg', unit: 'mg', off: 'magnesium_100g',
+              rda: p => { const old = p.age > 30; return p.gender === 'Naine' ? (old ? 320 : 310) : (old ? 420 : 400); },
+              ul: 350, ulOn: 'supp' },
+            { key: 'zn', name: 'Tsink', short: 'Zn', unit: 'mg', off: 'zinc_100g', rda: bySex(11, 8), ul: 40, ulOn: 'total' }
+        ];
+        const DEFAULT_VISIBLE_NUTRIENTS = ['vitA', 'vitC', 'vitD'];
+
+        const mic = (vitA, vitC, vitD) => ({ vitA, vitC, vitD });
+        const ESTONIAN_STAPLES = [
+            { name: 'Kanafilee (küpsetatud)', kcal: 165, prot: 31.0, carb: 0.0, fat: 3.6, micro: mic(12, 0, 0.2) },
+            { name: 'Tere Kohupiim 5%', kcal: 132, prot: 14.0, carb: 11.5, fat: 3.2, micro: mic(45, 0, 0.1) },
+            { name: 'Täistera kaerahelbed', kcal: 355, prot: 13.0, carb: 58.0, fat: 6.5, micro: mic(0, 0, 0) },
+            { name: 'Muna (keedetud)', kcal: 155, prot: 12.6, carb: 1.1, fat: 10.6, micro: mic(160, 0, 2.0) },
+            { name: 'Basmati riis (kuivaine)', kcal: 350, prot: 8.2, carb: 77.0, fat: 0.9, micro: mic(0, 0, 0) },
+            { name: 'Banaan', kcal: 89, prot: 1.1, carb: 22.8, fat: 0.3, micro: mic(3, 8.7, 0) },
+            { name: 'Vadakuvalk (Whey)', kcal: 385, prot: 78.0, carb: 6.0, fat: 5.5, micro: mic(10, 0, 0.5) }
+        ];
+
+        // ==================== TREENINGUMALLID ====================
+        const $ = id => document.getElementById(id);
+        const MV = (name, muscle, kg, s, lo, hi, rest, q) => ({ name, muscle, kg, s, rr: [lo, hi], rest, q: q || [] });
+
+        // Treeneri harjutused: nimi, lihas, algkaal, seeriaid, korduste vahemik, puhkus (s), andmebaasi nimed piltide jaoks
+        const MOVES = {
+            inclineDb:   MV('Kaldpingil surumine hantlitega', 'Rind', 30, 3, 6, 10, 150, ['Incline Dumbbell Press']),
+            tbar:        MV('Sõudmine rinnatoega (T-bar või masin)', 'Keskselg', 50, 3, 8, 12, 120, ['Lying T-Bar Row', 'T-Bar Row with Handle', 'Leverage Iso Row']),
+            pulldown:    MV('Ploki tõmme ülalt (lai haare)', 'Lai selg', 70, 4, 8, 12, 120, ['Wide-Grip Lat Pulldown', 'Lat Pulldown']),
+            cableLat:    MV('Küljelendamine kaablis (või hantlitega)', 'Külgõlg', 8, 3, 12, 15, 75, ['Cable Lateral Raise', 'Side Lateral Raise']),
+            ohTri:       MV('Triitsepsi sirutus pea kohal (köis)', 'Triitseps', 25, 3, 10, 15, 90, ['Cable Rope Overhead Triceps Extension', 'Triceps Overhead Extension with Rope', 'Standing Dumbbell Triceps Extension']),
+            inclCurl:    MV('Biitseps kaldpingil hantlitega', 'Biitseps', 12, 3, 10, 12, 90, ['Incline Dumbbell Curl', 'Alternate Incline Dumbbell Curl']),
+            shrug:       MV('Õlakehitused hantlitega', 'Trapets', 30, 2, 10, 15, 90, ['Dumbbell Shrug']),
+            hack:        MV('Hack-kükk', 'Kvadriitseps', 100, 3, 6, 10, 180, ['Hack Squat', 'Barbell Squat']),
+            rdl:         MV('Rumeenia jõutõmme', 'Tagareis', 85, 3, 6, 10, 150, ['Romanian Deadlift']),
+            legExt:      MV('Jalgade sirutamine', 'Kvadriitseps', 55, 3, 10, 15, 90, ['Leg Extensions']),
+            seatCurl:    MV('Jalgade kõverdamine istudes', 'Tagareis', 45, 3, 8, 12, 90, ['Seated Leg Curl', 'Lying Leg Curls']),
+            calfStand:   MV('Säärepress seistes', 'Sääred', 65, 4, 8, 12, 90, ['Standing Calf Raises']),
+            cableCrunch: MV('Kõhutõmme kaablis', 'Kõht', 35, 3, 10, 15, 75, ['Cable Crunch']),
+            wrist:       MV('Randmetõsted', 'Käsivarred', 20, 2, 12, 15, 60, ['Palms-Up Barbell Wrist Curl Over A Bench', 'Wrist Curl']),
+            shoulderPress: MV('Õlgade surumine hantlitega istudes', 'Esiõlg', 24, 4, 6, 10, 150, ['Dumbbell Shoulder Press', 'Seated Dumbbell Press']),
+            pullup:      MV('Lõuatõmbed (vajadusel lisaraskusega)', 'Lai selg', 0, 4, 6, 10, 150, ['Pullups', 'Weighted Pull Ups']),
+            bench:       MV('Lamades surumine kangiga', 'Rind', 80, 4, 6, 10, 150, ['Barbell Bench Press - Medium Grip', 'Barbell Bench Press']),
+            cableRow:    MV('Istudes kaablisõudmine', 'Keskselg', 65, 3, 10, 12, 120, ['Seated Cable Rows']),
+            cableFly:    MV('Rinnalendamine kaablis', 'Rind', 15, 3, 10, 15, 90, ['Cable Crossover', 'Butterfly']),
+            revFly:      MV('Tagaõla lendamine', 'Tagaõlg', 10, 4, 12, 15, 75, ['Reverse Flyes', 'Bent Over Dumbbell Rear Delt Raise']),
+            preacher:    MV('Preacher-tõsted', 'Biitseps', 25, 2, 10, 12, 90, ['Preacher Curl']),
+            pushdown:    MV('Triitsepsi allasurumine köiega', 'Triitseps', 28, 2, 10, 15, 75, ['Triceps Pushdown - Rope Attachment', 'Triceps Pushdown']),
+            legPress:    MV('Jalapress', 'Kvadriitseps', 140, 3, 8, 12, 150, ['Leg Press']),
+            hipThrust:   MV('Puusatõste kangiga', 'Tuharad', 60, 3, 8, 12, 120, ['Barbell Hip Thrust', 'Barbell Glute Bridge']),
+            legCurl:     MV('Jalgade kõverdamine lamades', 'Tagareis', 40, 3, 10, 15, 90, ['Lying Leg Curls']),
+            splitSquat:  MV('Bulgaaria kükk hantlitega', 'Kvadriitseps', 16, 2, 8, 12, 120, ['Split Squat with Dumbbells', 'Dumbbell Lunges']),
+            calfSeat:    MV('Säärepress istudes', 'Sääred', 45, 3, 10, 15, 75, ['Seated Calf Raise']),
+            hyper:       MV('Hüperekstensioon', 'Alaselg', 0, 3, 10, 15, 75, ['Hyperextensions (Back Extensions)', 'Hyperextensions With No Hyperextension Bench']),
+            legRaise:    MV('Jalgade tõsted rippes', 'Kõht', 0, 3, 10, 15, 75, ['Hanging Leg Raise']),
+            latDb:       MV('Hantlitega lendamine küljele', 'Külgõlg', 12, 3, 12, 15, 75, ['Side Lateral Raise', 'Dumbbell Lateral Raise']),
+            cableLat4:   MV('Küljelendamine kaablis (või hantlitega)', 'Külgõlg', 8, 4, 12, 15, 75, ['Cable Lateral Raise', 'Side Lateral Raise']),
+            shrug3:      MV('Õlakehitused hantlitega', 'Trapets', 30, 3, 10, 15, 90, ['Dumbbell Shrug'])
+        };
+
+        const COACH_DAYS = {
+            upA:   { title: 'Ülakeha A (raske)', ex: ['inclineDb', 'tbar', 'pulldown', 'cableLat', 'ohTri', 'inclCurl', 'shrug'] },
+            loA:   { title: 'Alakeha A (kükk + tagareis)', ex: ['hack', 'rdl', 'legExt', 'seatCurl', 'calfStand', 'cableCrunch', 'wrist'] },
+            upB:   { title: 'Ülakeha B (surumised + tõmbed)', ex: ['shoulderPress', 'pullup', 'bench', 'cableRow', 'cableFly', 'revFly', 'preacher', 'pushdown'] },
+            loB:   { title: 'Alakeha B (press + tuharad)', ex: ['legPress', 'hipThrust', 'legCurl', 'splitSquat', 'calfSeat', 'hyper', 'legRaise', 'latDb'] },
+            delts: { title: 'Õlad + käed (lisapäev)', ex: ['cableLat4', 'revFly', 'shrug3', 'inclCurl', 'ohTri', 'wrist'] }
+        };
+
+        function planKeys(p) {
+            const d = Number(p.daysPerWeek);
+            if (d <= 3) return ['upA', 'loA', 'upB'];
+            if (d === 4) return ['upA', 'loA', 'upB', 'loB'];
+            return ['upA', 'loA', 'upB', 'loB', 'delts'];
+        }
+
+        // Treeneri algkava profiili põhjal (iga kord uued objektid)
+        function buildProgramDays(p) {
+            return planKeys(p).map((k, i) => ({
+                id: `day-${i + 1}`,
+                title: COACH_DAYS[k].title,
+                ex: COACH_DAYS[k].ex.map(n => JSON.parse(JSON.stringify(MOVES[n])))
+            }));
+        }
+
+        // Sihtmaht nädalas (seeriat) lihasgrupi kohta selles kavas; kaudne töö (nt surumised → triitseps) on arvestatud
+        const MUSCLE_RANGE = {
+            'Rind': [10, 15], 'Esiõlg': [3, 8], 'Külgõlg': [6, 14], 'Tagaõlg': [3, 10], 'Trapets': [2, 8],
+            'Lai selg': [8, 14], 'Keskselg': [6, 12], 'Alaselg': [3, 8], 'Biitseps': [5, 12], 'Triitseps': [5, 12],
+            'Käsivarred': [2, 8], 'Kõht': [6, 12], 'Kvadriitseps': [10, 15], 'Tagareis': [8, 14], 'Tuharad': [3, 10], 'Sääred': [6, 12]
+        };
+        const muscleRange = m => MUSCLE_RANGE[m] || [10, 15];
+
+        // Vana salvestuse (v3 esimene versioon) lihasnimed → uued detailsemad gruppid
+        function migrateState(s) {
+            (s.workoutHistory || []).forEach(h => {
+                if (h.muscleSets) {
+                    const m = {};
+                    Object.keys(h.muscleSets).forEach(k => { const nk = fixMuscle(k); m[nk] = (m[nk] || 0) + h.muscleSets[k]; });
+                    h.muscleSets = m;
+                }
+                (h.ex || []).forEach(e => { e.muscle = fixMuscle(e.muscle); });
+            });
+            if (s.activeWorkout && s.activeWorkout.exercises) s.activeWorkout.exercises.forEach(e => { e.muscle = fixMuscle(e.muscle); });
+            if (!s.swaps || typeof s.swaps !== 'object') s.swaps = {};
+            if (!s.program || !Array.isArray(s.program.days)) s.program = null;
+            if (!Array.isArray(s.supplements)) s.supplements = [];
+            if (!s.days || typeof s.days !== 'object') s.days = {};
+            return s;
+        }
+
+        // ==================== HARJUTUSTE ANDMEBAAS (free-exercise-db, avalik domeen) ====================
+        const EXDB_KEY = 'fitly_exdb_v1';
+        const EXDB_URL = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json';
+        const EXDB_IMG = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+        const EQUIP_LABEL = { 'body only': 'Kehakaal', 'dumbbell': 'Hantlid', 'cable': 'Kaabel', 'barbell': 'Kang', 'machine': 'Masin', 'e-z curl bar': 'EZ-kang', 'kettlebells': 'Kettlebell', 'bands': 'Kummipael', 'other': 'Muu', 'medicine ball': 'Pall', 'exercise ball': 'Ujuvpall', 'foam roll': 'Rull' };
+        const NO_MACHINE = ['body only', 'dumbbell', 'cable', 'bands', 'kettlebells', 'e-z curl bar', 'barbell'];
+        let exDb = [];
+        let exDbState = 'idle';
+        let exDbPromise = null;
+        let exDbFailAt = 0;
+        const exInstr = {};
+
+        const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+        function dbMuscle(x) {
+            const m = x.m || '';
+            const map = { abdominals: 'Kõht', abductors: 'Tuharad', adductors: 'Kvadriitseps', biceps: 'Biitseps', calves: 'Sääred', chest: 'Rind', forearms: 'Käsivarred', glutes: 'Tuharad', hamstrings: 'Tagareis', lats: 'Lai selg', 'lower back': 'Alaselg', 'middle back': 'Keskselg', neck: 'Trapets', quadriceps: 'Kvadriitseps', traps: 'Trapets', triceps: 'Triitseps' };
+            if (m === 'shoulders') {
+                const n = String(x.n).toLowerCase();
+                if (/front/.test(n)) return 'Esiõlg';
+                if (/rear|reverse|bent|face pull/.test(n)) return 'Tagaõlg';
+                if (/lateral|side|raise|upright/.test(n)) return 'Külgõlg';
+                return 'Esiõlg';
+            }
+            return map[m] || null;
+        }
+
+        function exDbLoadCache() {
+            try {
+                const s = localStorage.getItem(EXDB_KEY);
+                if (s) { const a = JSON.parse(s); if (Array.isArray(a) && a.length) { exDb = a; exDbState = 'ready'; } }
+            } catch (e) {}
+        }
+
+        function loadExDb() {
+            if (exDbPromise) return exDbPromise;
+            exDbState = exDb.length ? 'ready' : 'loading';
+            exDbPromise = fetch(EXDB_URL).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(list => {
+                const out = [];
+                list.forEach(x => {
+                    if (!x || !x.id || !x.name) return;
+                    out.push({ i: x.id, n: x.name, e: x.equipment || '', m: (x.primaryMuscles || [])[0] || '', c: x.category || '' });
+                    exInstr[x.id] = { ins: x.instructions || [], sec: x.secondaryMuscles || [] };
+                });
+                if (!out.length) throw new Error('empty');
+                exDb = out;
+                exDbState = 'ready';
+                try { localStorage.setItem(EXDB_KEY, JSON.stringify(out)); } catch (e) {}
+            }).catch(e => {
+                exDbPromise = null;
+                exDbFailAt = Date.now();
+                if (!exDb.length) exDbState = 'error';
+                throw e;
+            });
+            return exDbPromise;
+        }
+
+        function ensureExDb() {
+            if (exDb.length || exDbPromise) return;
+            if (Date.now() - exDbFailAt < 60000) return;
+            loadExDb().then(() => renderWorkoutsTab()).catch(() => {});
+        }
+
+        function resolveExId(cands) {
+            if (!exDb.length) return null;
+            for (const c of cands) {
+                const nc = norm(c);
+                const hit = exDb.find(x => norm(x.n) === nc);
+                if (hit) return hit.i;
+            }
+            for (const c of cands) {
+                const toks = norm(c).split(' ').filter(Boolean);
+                if (!toks.length) continue;
+                let best = null, bestLen = 1e9;
+                exDb.forEach(x => {
+                    const nn = norm(x.n);
+                    if (nn.length < bestLen && toks.every(t => nn.includes(t))) { best = x; bestLen = nn.length; }
+                });
+                if (best) return best.i;
+            }
+            return null;
+        }
+        const exDbById = id => exDb.find(x => x.i === id);
+        const exImg = (id, n) => EXDB_IMG + encodeURIComponent(id) + '/' + n + '.jpg';
+
+        // undefined = andmebaas pole veel laetud; null = pilti ei leitud
+        function exIdFor(ex) {
+            if (ex.dbId !== undefined) return ex.dbId;
+            if (!exDb.length) return undefined;
+            ex.dbId = resolveExId(ex.q && ex.q.length ? ex.q : [ex.name]);
+            return ex.dbId;
+        }
+
+        function exThumb(ex, size, onclick) {
+            const id = exIdFor(ex);
+            const cls = `${size} rounded-xl object-cover bg-cardSubtle shrink-0`;
+            const inner = id
+                ? `<img src="${esc(exImg(id, 0))}" alt="" loading="lazy" class="${cls}" onerror="this.style.visibility='hidden'">`
+                : `<div class="${cls} flex items-center justify-center text-mutedText text-lg">🏋️</div>`;
+            return `<button ${onclick ? `onclick="${onclick}"` : ''} aria-label="Näita harjutust" class="shrink-0">${inner}</button>`;
+        }
+
+        // ==================== ABIFUNKTSIOONID ====================
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const parseNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? NaN : n; };
+        const r1 = v => Math.round(v * 10) / 10;
+        function fmtNum(v) { return v >= 100 ? String(Math.round(v)) : String(r1(v)); }
+
+        function dateKey(d = new Date()) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function parseKey(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); }
+        function addDays(key, n) { const d = parseKey(key); d.setDate(d.getDate() + n); return dateKey(d); }
+        function fmtShort(key) { const d = parseKey(key); return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]}`; }
+        function fmtDate(key) {
+            const t = dateKey();
+            if (key === t) return 'Täna';
+            if (key === addDays(t, -1)) return 'Eile';
+            return fmtShort(key);
+        }
+
+        function emptyDay() {
+            return { meals: { 'Hommikusöök': [], 'Lõunasöök': [], 'Õhtusöök': [], 'Vahepalad': [] }, creatine: false, supp: {} };
+        }
+
+        function getDefaultState() {
+            return {
+                hasSeenWizard: false,
+                profile: {
+                    gender: 'Mees',
+                    age: 24,
+                    weight: 74,
+                    height: 193,
+                    goalType: 'Kaalu tõsta',
+                    targetWeight: 80,
+                    weeklyRate: 0.35,
+                    focusGoal: 'Lihaskasv',
+                    daysPerWeek: 4,
+                    upperSplit: 'Rind + selg / Õlad + käed',
+                    setsPerExercise: 2,
+                    extras: ['Kõht'],
+                    sleepHours: '7–8 h',
+                    takesCreatine: true
+                },
+                nutrition: { targetKcal: 0, surplusKcal: 0, maintenance: 0, targetProt: 0, targetFat: 0, targetCarb: 0 },
+                days: {},
+                supplements: [],
+                activeWorkout: null,
+                workoutHistory: [],
+                lastLifts: {},
+                swaps: {},
+                program: null,
+                weightHistory: [{ date: dateKey(), kg: 74 }]
+            };
+        }
+
+        let state = loadAppState();
+        let currentWizardStep = 1;
+        let currentTab = 'nutrition';
+        let viewDate = dateKey();
+        let lastToday = dateKey();
+        let selectedMuscle = 'Rind';
+        let showAllVitamins = false;
+        let selectedScannedItem = null;
+        let foodResults = [];
+        let editingSuppId = null;
+        let timerInterval = null;
+        let timerEnd = 0;
+        let restSeconds = 120;
+        let restManual = false;
+        let toastTimeout = null;
+        let zxingReader = null;
+        let lastScan = { code: '', t: 0 };
+
+        function loadAppState() {
+            const def = getDefaultState();
+            try {
+                const saved = localStorage.getItem(STORE_KEY);
+                if (saved) {
+                    const s = JSON.parse(saved);
+                    return migrateState({
+                        ...def, ...s,
+                        profile: { ...def.profile, ...(s.profile || {}) },
+                        nutrition: { ...def.nutrition, ...(s.nutrition || {}) }
+                    });
+                }
+            } catch (e) { console.error(e); }
+            return def;
+        }
+
+        function persist() {
+            try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { console.error(e); }
+        }
+        function saveAppState() { persist(); renderApp(); }
+
+        function toast(msg) {
+            const el = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            el.classList.remove('opacity-0', '-translate-y-2');
+            el.classList.add('opacity-100', 'translate-y-0');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                el.classList.remove('opacity-100', 'translate-y-0');
+                el.classList.add('opacity-0', '-translate-y-2');
+            }, 2400);
+        }
+
+        function getDay(key, create) {
+            if (state.days[key]) return state.days[key];
+            if (!create) return emptyDay();
+            state.days[key] = emptyDay();
+            return state.days[key];
+        }
+
+        function setTodayWeight(kg) {
+            const t = dateKey();
+            const last = state.weightHistory[state.weightHistory.length - 1];
+            if (last && last.date === t) last.kg = kg;
+            else state.weightHistory.push({ date: t, kg });
+        }
+
+        // ==================== PLAANI ARVUTUS ====================
+        function recalculatePlanTargets() {
+            const p = state.profile;
+            const sexAdj = p.gender === 'Naine' ? -161 : (p.gender === 'Mees' ? 5 : -78);
+            const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + sexAdj;
+            const maintenance = Math.round(bmr * (1.35 + p.daysPerWeek * 0.04));
+
+            // 1 kg kehakaalu ≈ 7700 kcal  →  kcal päevas = kg nädalas * 1100
+            let delta = 0;
+            if (p.goalType === 'Kaalu tõsta') delta = Math.round(p.weeklyRate * 1100);
+            else if (p.goalType === 'Kaalu kaotada') delta = -Math.round(p.weeklyRate * 1100);
+
+            const targetKcal = Math.max(1500, maintenance + delta);
+            delta = targetKcal - maintenance;
+            const targetProt = Math.round(p.weight * 2.16);
+            const targetFat = Math.round((targetKcal * 0.185) / 9);
+            const targetCarb = Math.max(0, Math.round((targetKcal - targetProt * 4 - targetFat * 9) / 4));
+
+            state.nutrition = { targetKcal, surplusKcal: delta, maintenance, targetProt, targetFat, targetCarb };
+        }
+
+        function getEstimatedTargetDate() {
+            const p = state.profile;
+            if (p.goalType === 'Kaalu hoida') return { weeks: 0, dateStr: '—' };
+            const diffKg = Math.abs(p.targetWeight - p.weight);
+            if (diffKg < 0.05) return { weeks: 0, dateStr: 'Juba saavutatud' };
+            const weeks = Math.max(1, Math.ceil(diffKg / Math.max(0.05, p.weeklyRate)));
+            const d = new Date();
+            d.setDate(d.getDate() + weeks * 7);
+            return { weeks, dateStr: `${d.getDate()}. ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}` };
+        }
+
+        function adjustTargetForGoal() {
+            const p = state.profile;
+            if (p.goalType === 'Kaalu tõsta' && p.targetWeight <= p.weight) p.targetWeight = Math.round(p.weight + 6);
+            else if (p.goalType === 'Kaalu kaotada' && p.targetWeight >= p.weight) p.targetWeight = Math.round(p.weight - 5);
+            else if (p.goalType === 'Kaalu hoida') p.targetWeight = Math.round(p.weight);
+        }
+
+        // ==================== VIISARD ====================
+        function openWizard(step = 1) {
+            currentWizardStep = step;
+            document.getElementById('wizardOverlay').classList.remove('hidden');
+            renderWizardStep();
+        }
+
+        function closeWizard() {
+            state.hasSeenWizard = true;
+            document.getElementById('wizardOverlay').classList.add('hidden');
+            saveAppState();
+        }
+
+        function prevWizardStep() {
+            if (currentWizardStep > 1) {
+                currentWizardStep--;
+                if (state.profile.goalType === 'Kaalu hoida' && (currentWizardStep === 4 || currentWizardStep === 5)) currentWizardStep = 3;
+                renderWizardStep();
+            } else {
+                closeWizard();
+            }
+        }
+
+        function nextWizardStep() {
+            if (currentWizardStep < 7) {
+                currentWizardStep++;
+                if (state.profile.goalType === 'Kaalu hoida' && (currentWizardStep === 4 || currentWizardStep === 5)) currentWizardStep = 6;
+                renderWizardStep();
+            } else {
+                closeWizard();
+                toast('Sinu isiklik plaan on valmis!');
+            }
+        }
+
+        function setProfileField(key, val) {
+            state.profile[key] = val;
+            if (key === 'weight') setTodayWeight(val);
+            if (key === 'goalType') adjustTargetForGoal();
+            recalculatePlanTargets();
+            persist();
+            renderWizardStep();
+        }
+
+        function stepProfile(key, delta, min, max) {
+            let v = r1(Number(state.profile[key]) + delta);
+            v = Math.min(max, Math.max(min, v));
+            setProfileField(key, v);
+        }
+
+        function toggleProfileExtra(extraName) {
+            const list = state.profile.extras;
+            const idx = list.indexOf(extraName);
+            if (idx >= 0) list.splice(idx, 1); else list.push(extraName);
+            persist();
+            renderWizardStep();
+        }
+
+        function onTargetWeightInput(v) {
+            state.profile.targetWeight = Number(v);
+            persist();
+            const a = document.getElementById('targetWeightBig');
+            const b = document.getElementById('targetWeightLabel');
+            if (a) a.textContent = `${state.profile.targetWeight} kg`;
+            if (b) b.textContent = `${state.profile.targetWeight} kg`;
+        }
+
+        function onRateInput(v) {
+            state.profile.weeklyRate = Number(v);
+            recalculatePlanTargets();
+            persist();
+            const est = getEstimatedTargetDate();
+            const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+            set('rateBig', `${state.profile.weeklyRate.toFixed(2)} kg`);
+            set('estDate', est.dateStr);
+            set('estWeeks', est.weeks ? `${est.weeks} nädalaga` : '');
+            set('estKcal', String(state.nutrition.targetKcal));
+        }
+
+        function stepperHtml(label, key, unit, step, min, max) {
+            const v = state.profile[key];
+            const shown = step < 1 ? Number(v).toFixed(1) : v;
+            return `
+                <div class="text-center">
+                    <span class="text-xs font-semibold text-mutedText block mb-3">${label}</span>
+                    <div class="py-3 px-2 rounded-2xl bg-cardSubtle border border-borderGrey text-lg font-extrabold text-white">${shown} <span class="text-xs text-mutedText font-semibold">${unit}</span></div>
+                    <div class="flex justify-center gap-3 mt-3">
+                        <button onclick="stepProfile('${key}', ${-step}, ${min}, ${max})" aria-label="Vähenda" class="w-11 h-11 rounded-full bg-pureBlack border border-borderGrey text-white font-bold">−</button>
+                        <button onclick="stepProfile('${key}', ${step}, ${min}, ${max})" aria-label="Suurenda" class="w-11 h-11 rounded-full bg-pureBlack border border-borderGrey text-white font-bold">+</button>
+                    </div>
+                </div>`;
+        }
+
+        function renderWizardStep() {
+            const p = state.profile;
+            const n = state.nutrition;
+            const pct = Math.round((currentWizardStep / 7) * 100);
+            document.getElementById('wizProgressBar').style.width = `${pct}%`;
+            const container = document.getElementById('wizardContent');
+            const nextBtn = document.getElementById('wizNextBtn');
+            nextBtn.textContent = currentWizardStep === 7 ? 'Valmis' : 'Jätka';
+
+            if (currentWizardStep === 1) {
+                container.innerHTML = `
+                    <div class="pt-4 space-y-8">
+                        <div>
+                            <h2 class="text-3xl font-extrabold tracking-tight text-white">Mis on sinu sugu?</h2>
+                            <p class="text-sm text-mutedText mt-2">See aitab meil sinu toitumisplaani täpsemalt arvutada.</p>
+                        </div>
+                        <div class="space-y-3 pt-4">
+                            ${['Mees', 'Naine', 'Muu'].map(g => `
+                                <button onclick="setProfileField('gender', '${g}')" class="w-full py-4 rounded-full font-bold text-base transition ${p.gender === g ? 'bg-white text-black' : 'bg-cardGrey text-white border border-borderGrey/60'}">${g}</button>
+                            `).join('')}
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 2) {
+                container.innerHTML = `
+                    <div class="pt-4 space-y-8">
+                        <div>
+                            <h2 class="text-3xl font-extrabold tracking-tight text-white">Kaal, pikkus ja vanus</h2>
+                            <p class="text-sm text-mutedText mt-2">Need on vajalikud kalorivajaduse arvutamiseks.</p>
+                        </div>
+                        <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 grid grid-cols-3 gap-3">
+                            ${stepperHtml('Kaal', 'weight', 'kg', 0.5, 40, 180)}
+                            ${stepperHtml('Pikkus', 'height', 'cm', 1, 140, 220)}
+                            ${stepperHtml('Vanus', 'age', 'a', 1, 14, 90)}
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 3) {
+                container.innerHTML = `
+                    <div class="pt-4 space-y-8">
+                        <div>
+                            <h2 class="text-3xl font-extrabold tracking-tight text-white">Mida soovid saavutada?</h2>
+                            <p class="text-sm text-mutedText mt-2">See aitab meil su toitumisplaani planeerida.</p>
+                        </div>
+                        <div class="space-y-3 pt-2">
+                            ${['Kaalu kaotada', 'Kaalu hoida', 'Kaalu tõsta'].map(goal => `
+                                <button onclick="setProfileField('goalType', '${goal}')" class="w-full py-4 rounded-full font-bold text-base transition ${p.goalType === goal ? 'bg-white text-black' : 'bg-cardGrey text-white border border-borderGrey/60'}">${goal}</button>
+                            `).join('')}
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 4) {
+                const rec12w = p.goalType === 'Kaalu kaotada' ? Math.round(p.weight - 4) : Math.round(p.weight + 3);
+                container.innerHTML = `
+                    <div class="pt-4 space-y-8">
+                        <div>
+                            <h2 class="text-3xl font-extrabold tracking-tight text-white">Mis on sinu eesmärgi kaal?</h2>
+                            <p class="text-sm text-mutedText mt-2">See aitab meil sinu toitumisplaani paremini planeerida.</p>
+                        </div>
+                        <div class="text-center space-y-3 pt-2">
+                            <span class="text-sm font-semibold text-white">Eesmärgi kaal</span>
+                            <div id="targetWeightBig" class="text-5xl font-extrabold text-white">${p.targetWeight} kg</div>
+                            <div class="inline-block px-4 py-1.5 rounded-full bg-cardGrey text-xs text-mutedText">Soovitatud 12 nädalaks: ${rec12w} kg</div>
+                        </div>
+                        <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3">
+                            <input type="range" min="${Math.max(45, Math.round(p.weight) - 15)}" max="${Math.round(p.weight) + 20}" step="1" value="${p.targetWeight}" oninput="onTargetWeightInput(this.value)" class="w-full">
+                            <div class="flex justify-between text-xs text-mutedText">
+                                <span>Praegune kaal: <strong class="text-white">${p.weight} kg</strong></span>
+                                <span>Eesmärk: <strong id="targetWeightLabel" class="text-white">${p.targetWeight} kg</strong></span>
+                            </div>
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 5) {
+                const est = getEstimatedTargetDate();
+                const verb = p.goalType === 'Kaalu kaotada' ? 'langetada' : 'tõsta';
+                container.innerHTML = `
+                    <div class="pt-4 space-y-6">
+                        <h2 class="text-3xl font-extrabold tracking-tight text-white">Kui kiiresti soovid kaalu ${verb}?</h2>
+                        <div class="text-center">
+                            <span class="text-xs text-mutedText">Muutus nädalas</span>
+                            <div id="rateBig" class="text-4xl font-extrabold text-white mt-1">${p.weeklyRate.toFixed(2)} kg</div>
+                        </div>
+                        <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-4">
+                            <div class="flex justify-between items-center text-white px-2">
+                                <span class="text-xl" title="Aeglane">🐢</span>
+                                <span class="text-xl" title="Soovituslik">🐇</span>
+                                <span class="text-xl" title="Kiire">🚀</span>
+                            </div>
+                            <input type="range" min="0.05" max="1.00" step="0.05" value="${p.weeklyRate}" oninput="onRateInput(this.value)" class="w-full">
+                            <div class="flex justify-between text-[11px] text-mutedText">
+                                <span>0.05 kg</span><span>0.35 kg (lean)</span><span>1.00 kg</span>
+                            </div>
+                        </div>
+                        <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 grid grid-cols-2 text-center divide-x divide-zinc-800">
+                            <div>
+                                <span class="text-[11px] text-mutedText block">Saavutad ${p.targetWeight} kg</span>
+                                <span id="estDate" class="text-base font-extrabold text-white block mt-0.5">${est.dateStr}</span>
+                                <span id="estWeeks" class="text-[11px] text-mutedText">${est.weeks ? est.weeks + ' nädalaga' : ''}</span>
+                            </div>
+                            <div>
+                                <span class="text-[11px] text-mutedText block">Kalorid päevas</span>
+                                <span id="estKcal" class="text-xl font-extrabold text-white block mt-0.5">${n.targetKcal}</span>
+                                <span class="text-[11px] text-mutedText">kcal</span>
+                            </div>
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 6) {
+                container.innerHTML = `
+                    <div class="pt-3 space-y-5">
+                        <div>
+                            <h2 class="text-2xl font-extrabold tracking-tight text-white">Sinu treeningplaan</h2>
+                            <p class="text-xs text-mutedText mt-1">Muuda, mida tahad, või vajuta Jätka.</p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <span class="text-sm font-bold text-white">Eesmärk</span>
+                            <div class="bg-cardGrey rounded-2xl border border-borderGrey/60 divide-y divide-zinc-800">
+                                ${['Lihaskasv', 'Jõud'].map(fg => `
+                                    <button onclick="setProfileField('focusGoal', '${fg}')" class="w-full p-3.5 text-left flex items-center justify-between">
+                                        <div>
+                                            <span class="text-sm font-bold text-white block">${fg}</span>
+                                            <span class="text-[11px] text-mutedText">${fg === 'Lihaskasv' ? 'Keskmised kordused (7–14).' : 'Raskemad kaalud, ~3 kordust vähem.'}</span>
+                                        </div>
+                                        ${p.focusGoal === fg ? '<span class="text-white font-bold">✓</span>' : ''}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <span class="text-sm font-bold text-white">Trenni nädalas</span>
+                            <div class="grid grid-cols-3 gap-2">
+                                ${[3, 4, 5].map(d => `
+                                    <button onclick="setProfileField('daysPerWeek', ${d})" class="py-2.5 rounded-full text-xs font-bold border transition ${p.daysPerWeek === d ? 'bg-cardSubtle border-white text-white' : 'bg-cardGrey border-transparent text-mutedText'}">${d}×</button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <span class="text-sm font-bold text-white">Mitu tundi öösel magad?</span>
+                            <div class="grid grid-cols-4 gap-1.5">
+                                ${['Alla 6 h', '6–7 h', '7–8 h', '8+ h'].map(sl => `
+                                    <button onclick="setProfileField('sleepHours', '${sl}')" class="py-2 rounded-full text-[11px] font-bold border ${p.sleepHours === sl ? 'bg-cardSubtle border-white text-white' : 'bg-cardGrey border-transparent text-mutedText'}">${sl}</button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="bg-cardGrey rounded-2xl p-4 border border-borderGrey/60 flex items-center justify-between">
+                            <div class="pr-3">
+                                <span class="text-sm font-bold text-white block">Võtan kreatiini</span>
+                                <span class="text-[11px] text-mutedText">3–5 g päevas. Päevane linnuke tuleb toitumise lehele.</span>
+                            </div>
+                            <button onclick="setProfileField('takesCreatine', ${!p.takesCreatine})" aria-label="Kreatiin" class="w-12 h-7 rounded-full p-1 transition shrink-0 ${p.takesCreatine ? 'bg-white' : 'bg-zinc-700'}">
+                                <div class="w-5 h-5 rounded-full transition transform ${p.takesCreatine ? 'translate-x-5 bg-black' : 'translate-x-0 bg-white'}"></div>
+                            </button>
+                        </div>
+                    </div>`;
+            } else if (currentWizardStep === 7) {
+                const pctDelta = n.maintenance ? Math.round(Math.abs(n.surplusKcal) / n.maintenance * 100) : 0;
+                const kcalTitle = p.goalType === 'Kaalu tõsta' ? `Söö ~${pctDelta}% üle hoolduskalorite (${n.targetKcal} kcal)`
+                    : p.goalType === 'Kaalu kaotada' ? `Söö ~${pctDelta}% alla hoolduskalorite (${n.targetKcal} kcal)`
+                    : `Söö hoolduskalorite (${n.targetKcal} kcal)`;
+                const sleepLow = p.sleepHours === 'Alla 6 h' || p.sleepHours === '6–7 h';
+                const sleepTitle = sleepLow ? `Maga võimalusel 7–9 h (praegu ${p.sleepHours})` : `Uni ${p.sleepHours} on hea`;
+                const rows = NUTRIENTS.filter(x => DEFAULT_VISIBLE_NUTRIENTS.includes(x.key)).map(x => `
+                    <div class="flex justify-between text-xs py-1 border-b border-zinc-800 last:border-0"><span class="text-mutedText">${x.name}</span><span class="text-white font-bold">${fmtNum(x.rda(p))} ${x.unit}</span></div>`).join('');
+                container.innerHTML = `
+                    <div class="pt-3 space-y-4">
+                        <h2 class="text-2xl font-extrabold tracking-tight text-white">Sinu plaan on valmis</h2>
+                        <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 space-y-3.5 text-xs">
+                            <div class="flex items-start gap-3">
+                                <span class="text-base">🏋️</span>
+                                <div><strong class="text-white block">Treeneri kava: ülakeha / alakeha jaotus</strong><span class="text-mutedText">${p.daysPerWeek}× nädalas</span></div>
+                            </div>
+                            <div class="flex items-start gap-3">
+                                <span class="text-base">📈</span>
+                                <div><strong class="text-white block">Seeriad ja korduste vahemikud on kavas iga harjutuse juures</strong><span class="text-mutedText">Lõpeta 0–1 kordust enne väsimust</span></div>
+                            </div>
+                            <div class="flex items-start gap-3">
+                                <span class="text-base">🍽️</span>
+                                <div><strong class="text-white block">${kcalTitle}</strong><span class="text-mutedText">Valk ${n.targetProt}g • Rasv ${n.targetFat}g • Süsivesikud ${n.targetCarb}g</span></div>
+                            </div>
+                            <div class="flex items-start gap-3">
+                                <span class="text-base">😴</span>
+                                <div><strong class="text-white block">${sleepTitle}</strong><span class="text-mutedText">${p.takesCreatine ? 'Kreatiin 3–5 g päevas' : 'Kreatiin pole valitud'}</span></div>
+                            </div>
+                        </div>
+                        <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 space-y-1">
+                            <span class="text-xs font-bold text-white block mb-1">Vitamiinide päevanormid (näide)</span>
+                            ${rows}
+                        </div>
+                    </div>`;
+            }
+        }
+
+        // ==================== NAVIGATSIOON ====================
+        function updateHeader() {
+            const p = state.profile;
+            const goalTxt = p.goalType === 'Kaalu hoida' ? 'Kaalu hoida' : `${p.goalType} • Eesmärk ${p.targetWeight} kg`;
+            const titles = {
+                nutrition: ['Sinu toitumisplaan', goalTxt],
+                workouts: ['Treeningkava', `${p.daysPerWeek}× nädalas • treeneri kava`],
+                muscles: ['Lihaste maht', 'Nädala seeriad lihase kohta'],
+                plan: ['Sinu profiil & plaan', `${p.weight} kg → ${p.targetWeight} kg`]
+            };
+            document.getElementById('headerPageTitle').textContent = titles[currentTab][0];
+            document.getElementById('headerPageSub').textContent = titles[currentTab][1];
+        }
+
+        function switchMainTab(tab) {
+            currentTab = tab;
+            ['nutrition', 'workouts', 'muscles', 'plan'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`navBtn-${t}`);
+                btn.classList.remove('text-white');
+                btn.classList.add('text-mutedText');
+            });
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`navBtn-${tab}`);
+            activeBtn.classList.remove('text-mutedText');
+            activeBtn.classList.add('text-white');
+            renderApp();
+            window.scrollTo(0, 0);
+        }
+
+        function shiftViewDate(delta) {
+            const next = addDays(viewDate, delta);
+            if (next > dateKey()) return;
+            viewDate = next;
+            renderApp();
+        }
+
+        // ==================== TOITUMINE ====================
+        function getIntake(key) {
+            const day = getDay(key, false);
+            const t = { kcal: 0, prot: 0, carb: 0, fat: 0, foods: 0, micro: {} };
+            NUTRIENTS.forEach(n => { t.micro[n.key] = { food: 0, supp: 0, missing: 0 }; });
+            Object.values(day.meals).forEach(items => {
+                items.forEach(i => {
+                    t.kcal += Number(i.kcal) || 0;
+                    t.prot += Number(i.prot) || 0;
+                    t.carb += Number(i.carb) || 0;
+                    t.fat += Number(i.fat) || 0;
+                    t.foods++;
+                    NUTRIENTS.forEach(n => {
+                        const v = i.micro ? i.micro[n.key] : null;
+                        if (v == null) t.micro[n.key].missing++;
+                        else t.micro[n.key].food += Number(v) || 0;
+                    });
+                });
+            });
+            state.supplements.forEach(s => {
+                const c = day.supp[s.id] || 0;
+                if (!c) return;
+                NUTRIENTS.forEach(n => {
+                    const a = s.perDose[n.key];
+                    if (a) t.micro[n.key].supp += a * c;
+                });
+            });
+            t.kcal = Math.round(t.kcal); t.prot = Math.round(t.prot); t.carb = Math.round(t.carb); t.fat = Math.round(t.fat);
+            return t;
+        }
+
+        function toggleExtraVitamins() {
+            showAllVitamins = !showAllVitamins;
+            renderNutritionTab();
+        }
+
+        function renderNutritionTab() {
+            const today = dateKey();
+            const c = getIntake(viewDate);
+            const n = state.nutrition;
+            const day = getDay(viewDate, false);
+            const vd = parseKey(viewDate);
+
+            document.getElementById('viewDateLabel').textContent = fmtDate(viewDate);
+            document.getElementById('viewDateSub').textContent = `${WEEKDAYS[vd.getDay()]}, ${vd.getDate()}. ${MONTHS_LONG[vd.getMonth()]}`;
+            const nextBtn = document.getElementById('nextDayBtn');
+            nextBtn.style.opacity = viewDate >= today ? '0.3' : '1';
+
+            const remaining = n.targetKcal - c.kcal;
+            document.getElementById('calRemainingBig').textContent = Math.abs(remaining);
+            document.getElementById('calRemainingLabel').textContent = remaining >= 0 ? 'Alles' : 'Üle normi';
+            document.getElementById('calEatenVal').textContent = c.kcal;
+
+            if (n.surplusKcal >= 0) {
+                document.getElementById('calSurplusVal').textContent = n.surplusKcal > 0 ? `+${n.surplusKcal}` : '0';
+                document.getElementById('calSurplusLabel').textContent = n.surplusKcal > 0 ? 'Ülejääk' : 'Hoiad';
+            } else {
+                document.getElementById('calSurplusVal').textContent = `${n.surplusKcal}`;
+                document.getElementById('calSurplusLabel').textContent = 'Defitsiit';
+            }
+
+            const ratio = Math.min(1, c.kcal / Math.max(1, n.targetKcal));
+            document.getElementById('calArcFill').style.strokeDashoffset = 226 - 226 * ratio;
+            const angle = Math.PI * (1 - ratio);
+            document.getElementById('calArcDot').setAttribute('cx', (90 + 72 * Math.cos(angle)).toFixed(1));
+            document.getElementById('calArcDot').setAttribute('cy', (90 - 72 * Math.sin(angle)).toFixed(1));
+
+            document.getElementById('barProt').style.width = `${Math.min(100, (c.prot / Math.max(1, n.targetProt)) * 100)}%`;
+            document.getElementById('textProt').textContent = `${c.prot} / ${n.targetProt}g`;
+            document.getElementById('barFat').style.width = `${Math.min(100, (c.fat / Math.max(1, n.targetFat)) * 100)}%`;
+            document.getElementById('textFat').textContent = `${c.fat} / ${n.targetFat}g`;
+            document.getElementById('barCarb').style.width = `${Math.min(100, (c.carb / Math.max(1, n.targetCarb)) * 100)}%`;
+            document.getElementById('textCarb').textContent = `${c.carb} / ${n.targetCarb}g`;
+
+            // Vitamiinid
+            document.getElementById('vitToggleBtn').textContent = showAllVitamins ? 'Vähem' : 'Rohkem';
+            const visible = NUTRIENTS.filter(x => showAllVitamins || DEFAULT_VISIBLE_NUTRIENTS.includes(x.key) || (c.micro[x.key].food + c.micro[x.key].supp) > 0);
+            document.getElementById('vitaminsList').innerHTML = visible.map(x => {
+                const m = c.micro[x.key];
+                const total = m.food + m.supp;
+                const rda = x.rda(state.profile);
+                const checked = x.ulOn === 'supp' ? m.supp : total;
+                const over = x.ul != null && checked > x.ul;
+                const pct = Math.min(100, (total / rda) * 100);
+                const notes = [`Toit ${fmtNum(m.food)}`, `Tabletid ${fmtNum(m.supp)}`];
+                if (x.ul != null) notes.push(`ülempiir ${x.ul}${x.ulOn === 'supp' ? ' (tabletid)' : ''}`);
+                const missingNote = m.missing > 0 ? `<span class="text-amber-400"> · andmed puuduvad ${m.missing}/${c.foods} toidul</span>` : '';
+                const overNote = over ? '<span class="text-rose-400 font-bold"> · ⚠ ülempiir ületatud</span>' : '';
+                return `
+                    <div class="py-2.5">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-semibold text-white">${x.name}</span>
+                            <span class="text-mutedText"><strong class="text-white">${fmtNum(total)}</strong> / ${fmtNum(rda)} ${x.unit}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mt-1.5"><div class="h-full ${over ? 'bg-rose-500' : 'bg-white'} rounded-full transition-all duration-300" style="width: ${pct}%"></div></div>
+                        <div class="text-[10px] text-mutedText mt-1">${notes.join(' · ')}${missingNote}${overNote}</div>
+                    </div>`;
+            }).join('');
+
+            renderSuppCard(day);
+
+            // Toidukorrad
+            document.getElementById('mealsContainer').innerHTML = MEAL_NAMES.map(meal => {
+                const items = day.meals[meal] || [];
+                const sumKcal = Math.round(items.reduce((acc, i) => acc + (Number(i.kcal) || 0), 0));
+                return `
+                    <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-bold text-white">${meal}</h3>
+                                <span class="text-xs text-mutedText">${sumKcal} kcal</span>
+                            </div>
+                            <button onclick="openScannerModal('${meal}')" class="px-3.5 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-xs font-bold text-white transition">+ Lisa</button>
+                        </div>
+                        ${items.length === 0 ? `<p class="text-xs text-mutedText py-1">Pole veel logitud</p>` : `
+                            <div class="space-y-1.5">
+                                ${items.map(item => `
+                                    <div class="bg-pureBlack rounded-2xl px-3.5 py-2.5 border border-borderGrey/60 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-bold text-white">${esc(item.name)}</p>
+                                            <p class="text-[11px] text-mutedText">${item.kcal} kcal • V ${item.prot}g · R ${item.fat}g · S ${item.carb}g</p>
+                                        </div>
+                                        <button onclick="removeMealItem('${meal}', ${item.id})" aria-label="Eemalda" class="text-mutedText hover:text-white text-sm p-2 shrink-0">✕</button>
+                                    </div>
+                                `).join('')}
+                            </div>`}
+                    </div>`;
+            }).join('');
+        }
+
+        function removeMealItem(meal, id) {
+            const day = getDay(viewDate, true);
+            day.meals[meal] = day.meals[meal].filter(i => i.id !== id);
+            saveAppState();
+            toast('Eemaldatud');
+        }
+
+        // ==================== TOIDULISANDID ====================
+        function renderSuppCard(day) {
+            const rows = [];
+            if (state.profile.takesCreatine) {
+                rows.push(`
+                    <div class="flex items-center justify-between py-2.5 gap-3">
+                        <div>
+                            <span class="text-xs font-bold text-white block">Kreatiinmonohüdraat</span>
+                            <span class="text-[11px] text-mutedText">3–5 g päevas</span>
+                        </div>
+                        <button onclick="toggleCreatine()" class="px-3.5 py-2 rounded-full text-xs font-bold transition shrink-0 ${day.creatine ? 'bg-white text-black' : 'bg-pureBlack border border-borderGrey text-mutedText'}">${day.creatine ? 'Võetud ✓' : 'Märgi võetuks'}</button>
+                    </div>`);
+            }
+            state.supplements.forEach(s => {
+                const count = day.supp[s.id] || 0;
+                const summary = NUTRIENTS.filter(x => s.perDose[x.key]).map(x => `${x.short} ${fmtNum(s.perDose[x.key])} ${x.unit}`).join(' · ');
+                rows.push(`
+                    <div class="flex items-center justify-between py-2.5 gap-3">
+                        <button onclick="openSuppModal(${s.id})" class="text-left min-w-0">
+                            <span class="text-xs font-bold text-white block">${esc(s.name)}</span>
+                            <span class="text-[11px] text-mutedText block">${summary ? esc(summary) + ' / tablett' : 'Sisu pole sisestatud'}</span>
+                        </button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="changeSupp(${s.id}, -1)" aria-label="Vähenda" class="w-9 h-9 rounded-full bg-pureBlack border border-borderGrey text-white font-bold">−</button>
+                            <span class="w-5 text-center text-sm font-extrabold text-white">${count}</span>
+                            <button onclick="changeSupp(${s.id}, 1)" aria-label="Lisa" class="w-9 h-9 rounded-full bg-white text-black font-bold">+</button>
+                        </div>
+                    </div>`);
+            });
+            const empty = state.supplements.length === 0
+                ? `<p class="text-[11px] text-mutedText leading-relaxed">Lisa oma tabletid (nt D-vitamiin, magneesium, multivitamiin) ja sisesta pakendi etiketilt, palju on ühes tabletis. Siis lisatakse need vitamiinide kogusesse iga kord, kui vajutad +.</p>` : '';
+            document.getElementById('suppCard').innerHTML = `
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white">Toidulisandid</h2>
+                        <p class="text-xs text-mutedText mt-0.5">Vajuta + iga võetud tableti kohta</p>
+                    </div>
+                    <button onclick="openSuppModal()" class="px-3.5 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-xs font-bold text-white transition shrink-0">+ Lisa</button>
+                </div>
+                <div class="divide-y divide-zinc-800/80">${rows.join('')}</div>
+                ${empty}`;
+        }
+
+        function changeSupp(id, delta) {
+            const day = getDay(viewDate, true);
+            day.supp[id] = Math.max(0, (day.supp[id] || 0) + delta);
+            saveAppState();
+        }
+
+        function toggleCreatine() {
+            const day = getDay(viewDate, true);
+            day.creatine = !day.creatine;
+            saveAppState();
+            toast(day.creatine ? 'Kreatiin märgitud võetuks' : 'Märge eemaldatud');
+        }
+
+        function openSuppModal(id) {
+            const s = id ? state.supplements.find(x => x.id === id) : null;
+            editingSuppId = s ? s.id : null;
+            document.getElementById('suppModalTitle').textContent = s ? 'Muuda toidulisandit' : 'Lisa toidulisand';
+            document.getElementById('suppName').value = s ? s.name : '';
+            document.getElementById('suppFields').innerHTML = NUTRIENTS.map(x => {
+                const val = s && s.perDose[x.key] ? s.perDose[x.key] : '';
+                return `
+                    <label class="block">
+                        <span class="text-[10px] text-mutedText block mb-1">${x.name} (${x.unit})${x.hint ? ' · ' + x.hint : ''}</span>
+                        <input type="text" inputmode="decimal" id="suppN_${x.key}" value="${val}" class="w-full min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white">
+                    </label>`;
+            }).join('');
+            document.getElementById('suppDeleteBtn').classList.toggle('hidden', !s);
+            document.getElementById('suppModal').classList.remove('hidden');
+        }
+
+        function closeSuppModal() {
+            document.getElementById('suppModal').classList.add('hidden');
+            editingSuppId = null;
+        }
+
+        function saveSupp() {
+            const name = document.getElementById('suppName').value.trim();
+            if (!name) return toast('Sisesta nimi');
+            const perDose = {};
+            NUTRIENTS.forEach(x => {
+                const v = parseNum(document.getElementById(`suppN_${x.key}`).value);
+                if (!isNaN(v) && v > 0) perDose[x.key] = v;
+            });
+            if (editingSuppId) {
+                const s = state.supplements.find(x => x.id === editingSuppId);
+                if (s) { s.name = name; s.perDose = perDose; }
+            } else {
+                state.supplements.push({ id: Date.now(), name, perDose });
+            }
+            closeSuppModal();
+            saveAppState();
+            toast('Toidulisand salvestatud');
+        }
+
+        function deleteSupp() {
+            if (!editingSuppId) return;
+            if (!confirm('Kustutan selle toidulisandi?')) return;
+            state.supplements = state.supplements.filter(x => x.id !== editingSuppId);
+            closeSuppModal();
+            saveAppState();
+            toast('Kustutatud');
+        }
+
+        // ==================== SKANNER JA OPEN FOOD FACTS ====================
+        function guessMeal() {
+            const h = new Date().getHours();
+            if (h < 10) return 'Hommikusöök';
+            if (h < 15) return 'Lõunasöök';
+            if (h < 20) return 'Õhtusöök';
+            return 'Vahepalad';
+        }
+
+        function openScannerModal(defaultMeal) {
+            document.getElementById('foundMealTarget').value = defaultMeal || guessMeal();
+            document.getElementById('foundProductCard').classList.add('hidden');
+            foodResults = [];
+            renderFoodResults();
+            showFoodMsg('');
+            document.getElementById('foodQueryInput').value = '';
+            document.getElementById('scannerModal').classList.remove('hidden');
+            document.getElementById('estonianPresets').innerHTML = ESTONIAN_STAPLES.map((item, idx) => `
+                <button onclick="pickPresetFood(${idx})" class="px-3 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-[11px] font-medium text-white transition">${esc(item.name)}</button>
+            `).join('');
+        }
+
+        function closeScannerModal() {
+            document.getElementById('scannerModal').classList.add('hidden');
+            stopCamera();
+        }
+
+        // Vöötkoodi lugeja: kaks sõltumatut dekoodrit (WebAssembly-põhine barcode-detector + ZXing), kaadri keskosa suures resolutsioonis
+        const BD_URL = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/es/ponyfill.min.js';
+        const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+        const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+        let detectorPromise = null;
+        let zxingPromise = null;
+        let zxHints = null;
+        let zxReader = null;
+        let scanStream = null;
+        let scanTimer = null;
+        let scanCanvas = null;
+
+        function setScanStatus(text, err) {
+            const el = $('scanStatus');
+            if (!el) return;
+            el.textContent = text || '';
+            el.className = 'text-[11px] ' + (err ? 'text-rose-300' : 'text-mutedText');
+            el.classList.toggle('hidden', !text);
+        }
+
+        function getDetector() {
+            if (!detectorPromise) {
+                detectorPromise = (async () => {
+                    if ('BarcodeDetector' in window) {
+                        try {
+                            const sup = await window.BarcodeDetector.getSupportedFormats();
+                            const use = BARCODE_FORMATS.filter(f => sup.includes(f));
+                            if (use.length) return new window.BarcodeDetector({ formats: use });
+                        } catch (e) { /* kasuta WASM varianti */ }
+                    }
+                    const mod = await import(BD_URL);
+                    return new mod.BarcodeDetector({ formats: BARCODE_FORMATS });
+                })().catch(e => { detectorPromise = null; throw e; });
+            }
+            return detectorPromise;
+        }
+
+        function loadZXing() {
+            if (!zxingPromise) {
+                zxingPromise = new Promise((resolve, reject) => {
+                    if (window.ZXing) return resolve(window.ZXing);
+                    const s = document.createElement('script');
+                    s.src = ZXING_URL;
+                    s.onload = () => (window.ZXing ? resolve(window.ZXing) : reject(new Error('zxing missing')));
+                    s.onerror = () => reject(new Error('zxing load'));
+                    document.head.appendChild(s);
+                }).catch(e => { zxingPromise = null; throw e; });
+            }
+            return zxingPromise;
+        }
+
+        function zxingDecode(canvas) {
+            const Z = window.ZXing;
+            if (!Z) return null;
+            try {
+                if (!zxHints) {
+                    zxHints = new Map();
+                    zxHints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+                    zxHints.set(Z.DecodeHintType.TRY_HARDER, true);
+                    zxReader = new Z.MultiFormatReader();
+                }
+                const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)));
+                return zxReader.decode(bmp, zxHints).getText();
+            } catch (e) {
+                return null; // NotFoundException = selles kaadris koodi ei olnud
+            }
+        }
+
+        // Tagastab koodi tekstina või null; proovib mõlemat dekoodrit
+        async function decodeCanvas(canvas, detector) {
+            if (detector) {
+                try {
+                    const codes = await detector.detect(canvas);
+                    if (codes && codes.length) return codes[0].rawValue;
+                } catch (e) { setScanStatus('Lugeja viga: ' + (e && e.message ? e.message : e), true); }
+            }
+            return zxingDecode(canvas);
+        }
+
+        async function enableBarcodeCamera() {
+            if (scanStream) return;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                return toast('Kaamera vajab https-aadressi – kasuta "Tee pilt" nuppu');
+            }
+            setScanStatus('Laen skannerit...');
+            const [bd, zx] = await Promise.allSettled([getDetector(), loadZXing()]);
+            const detector = bd.status === 'fulfilled' ? bd.value : null;
+            if (!detector && zx.status !== 'fulfilled') {
+                setScanStatus('Skannerit ei õnnestunud laadida (kontrolli internetti). Kirjuta triipkoodi number otsinguväljale.', true);
+                return;
+            }
+            try {
+                scanStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                    audio: false
+                });
+            } catch (e) {
+                scanStream = null;
+                return setScanStatus('Kaamera luba puudub – luba see Safari seadetes või kasuta "Tee pilt".', true);
+            }
+            const v = $('scannerVideo');
+            v.srcObject = scanStream;
+            v.muted = true;
+            v.classList.remove('hidden');
+            $('scanLaser').classList.remove('hidden');
+            $('camStartPrompt').classList.add('hidden');
+            try { await v.play(); } catch (e) {}
+            if (!scanCanvas) scanCanvas = document.createElement('canvas');
+            const engines = (detector ? 'WASM' : '') + (detector && zx.status === 'fulfilled' ? ' + ' : '') + (zx.status === 'fulfilled' ? 'ZXing' : '');
+            let frames = 0;
+            const tick = async () => {
+                if (!scanStream) return;
+                frames++;
+                try {
+                    const vw = v.videoWidth, vh = v.videoHeight;
+                    if (vw) {
+                        // kaadri keskosa (90% laiusest, 60% kõrgusest) täisresolutsioonis
+                        const cw = Math.round(vw * 0.9), ch = Math.round(vh * 0.6);
+                        const cx = Math.round((vw - cw) / 2), cy = Math.round((vh - ch) / 2);
+                        const sc = Math.min(1, 1400 / cw);
+                        scanCanvas.width = Math.round(cw * sc);
+                        scanCanvas.height = Math.round(ch * sc);
+                        scanCanvas.getContext('2d').drawImage(v, cx, cy, cw, ch, 0, 0, scanCanvas.width, scanCanvas.height);
+                        const code = await decodeCanvas(scanCanvas, detector);
+                        if (code && scanStream) { onBarcode(code); return; }
+                        if (frames % 8 === 0) setScanStatus(`Skännin (${engines}, kaadreid ${frames}). Hoia kood kaamera keskel, 10–15 cm kaugusel ja hea valguse käes.`);
+                    }
+                } catch (e) { /* proovi järgmist kaadrit */ }
+                if (scanStream) scanTimer = setTimeout(tick, 150);
+            };
+            setScanStatus(`Skännin (${engines})...`);
+            tick();
+        }
+
+        function stopCamera() {
+            if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+            if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+            const v = $('scannerVideo');
+            try { v.pause(); v.srcObject = null; } catch (e) {}
+            v.classList.add('hidden');
+            $('scanLaser').classList.add('hidden');
+            $('camStartPrompt').classList.remove('hidden');
+        }
+
+        function onBarcode(code) {
+            const now = Date.now();
+            if (code === lastScan.code && now - lastScan.t < 4000) return;
+            lastScan = { code, t: now };
+            stopCamera();
+            setScanStatus('Tuvastatud kood: ' + code);
+            $('foodQueryInput').value = code;
+            queryOpenFoodFacts();
+        }
+
+        async function scanFromPhoto(input) {
+            const file = input.files && input.files[0];
+            input.value = '';
+            if (!file) return;
+            setScanStatus('Loen koodi pildilt...');
+            const [bd, zx] = await Promise.allSettled([getDetector(), loadZXing()]);
+            const detector = bd.status === 'fulfilled' ? bd.value : null;
+            if (!detector && zx.status !== 'fulfilled') return setScanStatus('Skannerit ei õnnestunud laadida (internet?). Kirjuta number käsitsi.', true);
+            try {
+                const bmp = await createImageBitmap(file);
+                const c = document.createElement('canvas');
+                for (const maxSide of [1600, 1000, 2400]) {
+                    const sc = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+                    c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+                    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+                    const code = await decodeCanvas(c, detector);
+                    if (code) { if (bmp.close) bmp.close(); return onBarcode(code); }
+                }
+                if (bmp.close) bmp.close();
+            } catch (e) { console.error(e); }
+            setScanStatus('Pildilt koodi ei leitud. Proovi lähemalt, teravamalt ja valgemas kohas, või kirjuta number käsitsi.', true);
+        }
+
+        function pickPresetFood(idx) {
+            foodResults = [];
+            renderFoodResults();
+            showFoundProduct(ESTONIAN_STAPLES[idx]);
+        }
+
+        async function offJson(url) {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 12000);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal });
+                let json = null;
+                try { json = await res.json(); } catch (e) {}
+                return { ok: res.ok, status: res.status, json };
+            } finally {
+                clearTimeout(t);
+            }
+        }
+
+        // Open Food Facts hoiab toitaineid grammides 100 g kohta; teisendame mg / mcg-ks. Puuduv väärtus = null.
+        function offMicro(nu) {
+            const micro = {};
+            NUTRIENTS.forEach(x => {
+                const v = nu[x.off];
+                micro[x.key] = (typeof v === 'number' && !isNaN(v)) ? r1(v * (x.unit === 'mg' ? 1000 : 1000000)) : null;
+            });
+            return micro;
+        }
+
+        function parseOffProduct(p, fallbackName) {
+            const nu = p.nutriments || {};
+            const num = v => (typeof v === 'number' && !isNaN(v)) ? v : null;
+            let kcal = num(nu['energy-kcal_100g']);
+            const kj = num(nu['energy_100g']);
+            const prot = num(nu.proteins_100g), carb = num(nu.carbohydrates_100g), fat = num(nu.fat_100g);
+            if (kcal == null && kj != null) kcal = kj / 4.184;
+            if (kcal == null && prot == null && carb == null && fat == null) return null;
+            if (kcal == null) kcal = (prot || 0) * 4 + (carb || 0) * 4 + (fat || 0) * 9;
+            return {
+                name: p.product_name_et || p.product_name || fallbackName || 'Tundmatu toode',
+                brand: p.brands || '',
+                kcal: Math.round(kcal),
+                prot: r1(prot || 0),
+                carb: r1(carb || 0),
+                fat: r1(fat || 0),
+                micro: offMicro(nu)
+            };
+        }
+
+        function showFoodMsg(text, kind) {
+            const el = $('foodMsg');
+            if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+            el.textContent = text;
+            el.className = 'text-xs rounded-xl px-3 py-2 ' + (kind === 'err' ? 'bg-rose-500/15 text-rose-300' : 'bg-zinc-800 text-zinc-200');
+        }
+
+        const OFF_FIELDS = 'code,product_name,product_name_et,brands,nutriments';
+        const errText = e => (e && e.name === 'AbortError') ? 'aeg sai läbi' : ((e && e.message) || 'tundmatu viga');
+
+        // Toote laadimine koodi järgi (kasutab nii skaneerimine kui nimeotsingu tulemus)
+        async function loadProductByCode(code) {
+            showFoodMsg('Otsin koodi ' + code + '...');
+            // proovi uut API-t, vajadusel vana (v0) varuvariandina
+            const urls = [
+                `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${OFF_FIELDS}`,
+                `https://world.openfoodfacts.org/api/v0/product/${code}.json`
+            ];
+            let r = null, lastErr = null;
+            for (const u of urls) {
+                try {
+                    const x = await offJson(u);
+                    if (x.json) { r = x; break; }
+                    r = r || x;
+                } catch (e) { lastErr = e; }
+            }
+            if (!r) return showFoodMsg(`Võrguviga (${errText(lastErr)}): andmebaasiga ei saanud ühendust. Kontrolli internetti ja proovi uuesti.`, 'err');
+            const j = r.json;
+            if (j && j.status === 1 && j.product) {
+                const prod = parseOffProduct(j.product, `Toode (${code})`);
+                if (prod) { showFoodMsg(''); showFoundProduct(prod); return; }
+                $('custName').value = j.product.product_name || '';
+                $('customFoodForm').classList.remove('hidden');
+                return showFoodMsg('Toode leiti, aga toitumisandmed puuduvad. Sisesta kalorid käsitsi allpool.', 'err');
+            }
+            if (r.status === 404 || (j && j.status === 0)) {
+                $('customFoodForm').classList.remove('hidden');
+                return showFoodMsg(`Toodet koodiga ${code} ei ole Open Food Facts andmebaasis. Proovi nimega otsida või sisesta toit käsitsi allpool.`, 'err');
+            }
+            showFoodMsg('Andmebaas ei vasta praegu (viga ' + r.status + '). Proovi mõne hetke pärast uuesti.', 'err');
+        }
+
+        const offStr = v => Array.isArray(v) ? offStr(v[0]) : (v && typeof v === 'object') ? offStr(v.et || v.en || Object.values(v)[0]) : (v == null ? '' : String(v));
+
+        async function queryOpenFoodFacts() {
+            const raw = $('foodQueryInput').value.trim();
+            if (!raw) return showFoodMsg('Sisesta triipkood või toote nimi.', 'err');
+            const compact = raw.replace(/\s+/g, '');
+            foodResults = [];
+            renderFoodResults();
+            $('foundProductCard').classList.add('hidden');
+            if (/^\d{8,14}$/.test(compact)) return loadProductByCode(compact);
+
+            showFoodMsg('Otsin "' + raw + '"...');
+            try {
+                // Uus Open Food Facts otsinguteenus (vana cgi/search.pl vastab veaga 503)
+                const base = `https://search.openfoodfacts.org/search?page_size=15&fields=code,product_name,brands&q=${encodeURIComponent(raw)}`;
+                let r = await offJson(base + '&langs=et,en');
+                if (!r.ok || !r.json || !Array.isArray(r.json.hits)) r = await offJson(base);
+                if (!r.ok || !r.json || !Array.isArray(r.json.hits)) {
+                    return showFoodMsg('Otsing ei vasta praegu (viga ' + r.status + '). Proovi hiljem, kasuta triipkoodi või kiirvalikut.', 'err');
+                }
+                foodResults = r.json.hits
+                    .map(h => ({ code: offStr(h.code), name: offStr(h.product_name) || offStr(h.product_name_et), brand: offStr(h.brands) }))
+                    .filter(h => h.code && h.name)
+                    .slice(0, 10);
+                renderFoodResults();
+                if (foodResults.length) showFoodMsg('Vali toode – kalorid ja toitained laetakse valitud tootele:');
+                else showFoodMsg('Toodet "' + raw + '" ei leitud. Proovi lühemat nime, triipkoodi või lisa toit käsitsi.', 'err');
+            } catch (e) {
+                console.error(e);
+                showFoodMsg(`Võrguviga (${errText(e)}): otsing ei õnnestunud. Kontrolli internetti ja proovi uuesti.`, 'err');
+            }
+        }
+
+        function renderFoodResults() {
+            const box = $('foodResults');
+            if (!foodResults.length) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+            box.classList.remove('hidden');
+            box.innerHTML = foodResults.map((p, i) => `
+                <button onclick="pickSearchResult(${i})" class="w-full text-left bg-pureBlack border border-borderGrey hover:border-white rounded-xl px-3 py-2">
+                    <span class="text-xs text-white font-semibold block">${esc(p.name)}</span>
+                    <span class="block text-[10px] text-mutedText font-normal">${esc(p.brand || 'Bränd puudub')} · ${esc(p.code)}</span>
+                </button>
+            `).join('');
+        }
+
+        function pickSearchResult(i) {
+            const h = foodResults[i];
+            if (h) loadProductByCode(h.code);
+        }
+
+        function showFoundProduct(prod) {
+            selectedScannedItem = prod;
+            document.getElementById('foundName').textContent = prod.name;
+            document.getElementById('foundKcal100').textContent = `${prod.kcal} kcal`;
+            document.getElementById('foundProt').textContent = `${prod.prot}g`;
+            document.getElementById('foundCarb').textContent = `${prod.carb}g`;
+            document.getElementById('foundFat').textContent = `${prod.fat}g`;
+            const known = NUTRIENTS.filter(x => prod.micro && prod.micro[x.key] != null);
+            document.getElementById('foundMicro').textContent = known.length
+                ? `Vitamiine/mineraale andmebaasis: ${known.map(x => x.short).join(', ')}. Ülejäänud märgitakse "andmed puuduvad".`
+                : 'Vitamiinide ja mineraalide andmed puuduvad – need ei lähe päevasummasse.';
+            document.getElementById('foundProductCard').classList.remove('hidden');
+        }
+
+        function addFoundProductToMeal() {
+            if (!selectedScannedItem) return;
+            const grams = parseNum(document.getElementById('foundGrams').value) || 100;
+            const meal = document.getElementById('foundMealTarget').value;
+            const m = grams / 100;
+            const prod = selectedScannedItem;
+            const micro = {};
+            NUTRIENTS.forEach(x => {
+                const v = prod.micro ? prod.micro[x.key] : null;
+                micro[x.key] = v == null ? null : r1(v * m);
+            });
+            const day = getDay(viewDate, true);
+            day.meals[meal].push({
+                id: Date.now(),
+                name: `${prod.name} (${fmtNum(grams)}g)`,
+                kcal: Math.round(prod.kcal * m),
+                prot: Math.round(prod.prot * m),
+                carb: Math.round(prod.carb * m),
+                fat: Math.round(prod.fat * m),
+                micro
+            });
+            closeScannerModal();
+            saveAppState();
+            toast(`Lisatud: ${prod.name}`);
+        }
+
+        function toggleCustomFoodForm() {
+            document.getElementById('customFoodForm').classList.toggle('hidden');
+        }
+
+        function saveCustomFood() {
+            const name = document.getElementById('custName').value.trim();
+            const val = id => { const v = parseNum(document.getElementById(id).value); return isNaN(v) ? 0 : v; };
+            const meal = document.getElementById('foundMealTarget').value;
+            if (!name) return toast('Sisesta toidu nimi');
+            const day = getDay(viewDate, true);
+            day.meals[meal].push({
+                id: Date.now(), name,
+                kcal: Math.round(val('custKcal')), prot: Math.round(val('custProt')),
+                carb: Math.round(val('custCarb')), fat: Math.round(val('custFat')),
+                micro: {}
+            });
+            ['custName', 'custKcal', 'custProt', 'custCarb', 'custFat'].forEach(id => { document.getElementById(id).value = ''; });
+            closeScannerModal();
+            saveAppState();
+            toast(`Lisatud: ${name}`);
+        }
+
+        // ==================== TRENN ====================
+        function generateWorkoutDays() {
+            const p = state.profile;
+            const base = state.program ? state.program.days : buildProgramDays(p);
+            const strength = p.focusGoal === 'Jõud';
+            return base.map((d, di) => {
+                const exercises = d.ex.map((e, pi) => {
+                    let lo = e.rr[0], hi = e.rr[1];
+                    if (strength && hi <= 12) { lo = Math.max(3, lo - 3); hi = Math.max(lo + 1, hi - 4); }
+                    const last = state.lastLifts[e.name];
+                    const kg = last ? last.kg : e.kg;
+                    const reps = last ? last.reps : lo;
+                    return {
+                        name: e.name, muscle: e.muscle, dbId: e.dbId, q: e.q || [], pi, rr: [lo, hi], rest: e.rest || 120,
+                        bumped: !!(last && last.bumped),
+                        sets: Array.from({ length: e.s }, () => ({ kg, reps, done: false }))
+                    };
+                });
+                const total = exercises.reduce((a, e) => a + e.sets.length, 0);
+                const mins = Math.round(total * 2.8 / 5) * 5;
+                return { id: d.id || `day-${di + 1}`, title: `${di + 1}. ${d.title}`, subtitle: `${total} seeriat • umbes ${mins} min`, exercises };
+            });
+        }
+
+        function startWorkoutDay(dayId) {
+            const found = generateWorkoutDays().find(d => d.id === dayId);
+            if (!found) return;
+            if (state.activeWorkout && !confirm('Aktiivne trenn on pooleli. Alustan uut ja kaotan praegused märked?')) return;
+            state.activeWorkout = JSON.parse(JSON.stringify(found));
+            restManual = false;
+            saveAppState();
+            window.scrollTo(0, 0);
+            toast(`Alustasid: ${found.title}`);
+        }
+
+        function toggleSetCheck(exIdx, sIdx) {
+            const ex = state.activeWorkout.exercises[exIdx];
+            const s = ex.sets[sIdx];
+            s.done = !s.done;
+            if (s.done) {
+                const sec = restManual ? restSeconds : (ex.rest || restSeconds);
+                startTimer(sec);
+                toast(`Seeria tehtud! Puhkepaus ${formatTime(sec)}`);
+            }
+            saveAppState();
+        }
+
+        function editSetNumber(exIdx, sIdx, key, val) {
+            const v = parseNum(val);
+            state.activeWorkout.exercises[exIdx].sets[sIdx][key] = isNaN(v) ? 0 : v;
+            persist();
+        }
+
+        // ---------- Harjutuse valik / vahetus ----------
+        let pickMode = 'add';   // add / swap (käimasolev trenn), padd / pswap (kava muutmine)
+        let pickIdx = -1;
+        let pickDay = null;
+        let pickEquip = 'nomachine';
+        let pickList = [];
+
+        function openExPicker(mode, idx, dayId) {
+            if ((mode === 'add' || mode === 'swap') && !state.activeWorkout) return;
+            pickMode = mode;
+            pickIdx = idx == null ? -1 : idx;
+            pickDay = dayId || null;
+            pickEquip = 'nomachine';
+            let cur = null;
+            if (mode === 'swap') cur = state.activeWorkout.exercises[idx];
+            if (mode === 'pswap') { const d = programDay(dayId); cur = d && d.ex[idx]; }
+            const sel = $('pickMuscleSel');
+            sel.innerHTML = '<option value="">Kõik lihased</option>' + MUSCLES.map(m => `<option value="${m}">${m}</option>`).join('');
+            sel.value = cur ? cur.muscle : '';
+            $('pickQuery').value = '';
+            $('exPickTitle').textContent = (mode === 'swap' || mode === 'pswap') ? 'Vaheta harjutus' : 'Lisa harjutus';
+            $('exPickModal').classList.remove('hidden');
+            renderPicker();
+            if (!exDb.length) loadExDb().then(renderPicker).catch(renderPicker);
+        }
+
+        function closeExPicker() { $('exPickModal').classList.add('hidden'); }
+        function setPickEquip(k) { pickEquip = k; renderPicker(); }
+
+        function renderPicker() {
+            const chips = [['nomachine', 'Ilma masinata'], ['dumbbell', 'Hantlid'], ['body only', 'Kehakaal'], ['cable', 'Kaabel'], ['machine', 'Masin'], ['all', 'Kõik']];
+            $('pickEquipChips').innerHTML = chips.map(([k, l]) => `<button onclick="setPickEquip('${k}')" class="px-3 py-1.5 rounded-full text-[11px] font-bold border ${pickEquip === k ? 'bg-white text-black border-white' : 'bg-pureBlack text-mutedText border-borderGrey'}">${l}</button>`).join('');
+            const box = $('pickResults');
+            const status = $('pickStatus');
+            if (!exDb.length) {
+                pickList = [];
+                box.innerHTML = '';
+                status.textContent = exDbState === 'error'
+                    ? 'Harjutuste andmebaasi ei õnnestunud laadida (internet?). Saad harjutuse lisada ka oma nimega.'
+                    : 'Laen harjutuste andmebaasi...';
+                return;
+            }
+            const toks = norm($('pickQuery').value).split(' ').filter(Boolean);
+            const muscle = $('pickMuscleSel').value;
+            pickList = exDb.filter(x => {
+                if (x.c === 'stretching' || x.c === 'cardio') return false;
+                const gm = dbMuscle(x);
+                if (!gm) return false;
+                if (muscle && gm !== muscle) return false;
+                if (pickEquip === 'nomachine' && !NO_MACHINE.includes(x.e)) return false;
+                if (pickEquip !== 'nomachine' && pickEquip !== 'all' && x.e !== pickEquip) return false;
+                if (toks.length) { const nn = norm(x.n); if (!toks.every(t => nn.includes(t))) return false; }
+                return true;
+            }).sort((a, b) => a.n.length - b.n.length).slice(0, 40);
+            status.textContent = pickList.length
+                ? `${pickList.length >= 40 ? '40+' : pickList.length} harjutust`
+                : 'Midagi ei leitud. Otsi inglise keeles (nt "curl", "row", "squat") või lisa oma nimega.';
+            box.innerHTML = pickList.map((x, i) => `
+                <button onclick="pickExercise(${i})" class="w-full flex items-center gap-3 text-left bg-pureBlack border border-borderGrey hover:border-white rounded-xl p-2">
+                    <img src="${esc(exImg(x.i, 0))}" alt="" loading="lazy" class="w-12 h-12 rounded-lg object-cover bg-cardSubtle shrink-0" onerror="this.style.visibility='hidden'">
+                    <span class="min-w-0">
+                        <span class="text-xs font-bold text-white block">${esc(x.n)}</span>
+                        <span class="text-[10px] text-mutedText">${esc(EQUIP_LABEL[x.e] || x.e || '–')} · ${dbMuscle(x)}</span>
+                    </span>
+                </button>`).join('');
+        }
+
+        function pickExercise(i) {
+            const x = pickList[i];
+            if (x) applyPicked({ name: x.n, muscle: dbMuscle(x) || 'Rind', dbId: x.i });
+        }
+
+        function addCustomByName() {
+            const name = $('pickQuery').value.trim();
+            const muscle = $('pickMuscleSel').value;
+            if (!name) return toast('Kirjuta harjutuse nimi otsinguväljale');
+            if (!muscle) return toast('Vali ülalt lihasgrupp');
+            applyPicked({ name, muscle, dbId: null });
+        }
+
+        function applyPicked(sel) {
+            const last = state.lastLifts[sel.name];
+            const mkSets = n => Array.from({ length: n }, () => ({ kg: last ? last.kg : 10, reps: last ? last.reps : 10, done: false }));
+
+            if (pickMode === 'padd' || pickMode === 'pswap') {
+                const d = programDay(pickDay);
+                if (!d) return;
+                if (pickMode === 'padd') {
+                    d.ex.push({ name: sel.name, muscle: sel.muscle, kg: last ? last.kg : 10, s: 3, rr: [8, 12], rest: 120, q: [sel.name], dbId: sel.dbId });
+                    toast(`Lisatud kavva: ${sel.name}`);
+                } else if (d.ex[pickIdx]) {
+                    const o = d.ex[pickIdx];
+                    d.ex[pickIdx] = { name: sel.name, muscle: sel.muscle, kg: last ? last.kg : 10, s: o.s, rr: o.rr, rest: o.rest, q: [sel.name], dbId: sel.dbId };
+                    toast(`Kavas vahetatud: ${sel.name}`);
+                }
+                closeExPicker();
+                saveAppState();
+                return;
+            }
+
+            const aw = state.activeWorkout;
+            if (!aw) return;
+            if (pickMode === 'swap' && aw.exercises[pickIdx]) {
+                const old = aw.exercises[pickIdx];
+                aw.exercises[pickIdx] = { name: sel.name, muscle: sel.muscle, dbId: sel.dbId, q: [sel.name], pi: old.pi, rr: old.rr, rest: old.rest, sets: mkSets(old.sets.length) };
+                // vahetus jääb kavasse püsima
+                if (old.pi != null && aw.id) {
+                    const d = programDay(aw.id);
+                    const o = d && d.ex[old.pi];
+                    if (o) d.ex[old.pi] = { name: sel.name, muscle: sel.muscle, kg: last ? last.kg : 10, s: o.s, rr: o.rr, rest: o.rest, q: [sel.name], dbId: sel.dbId };
+                }
+                toast(`Vahetatud (ka kavas): ${sel.name}`);
+            } else {
+                aw.exercises.push({ name: sel.name, muscle: sel.muscle, dbId: sel.dbId, q: [sel.name], sets: mkSets(state.profile.setsPerExercise) });
+                toast(`Lisatud: ${sel.name}`);
+            }
+            closeExPicker();
+            saveAppState();
+        }
+
+        // ---------- Kava muutmine ----------
+        let editMode = false;
+        function toggleEditMode() { editMode = !editMode; renderWorkoutsTab(); }
+        function ensureCustomProgram() {
+            if (!state.program) state.program = { custom: true, days: buildProgramDays(state.profile) };
+            return state.program;
+        }
+        function programDay(dayId) { return ensureCustomProgram().days.find(d => d.id === dayId); }
+        function moveProgEx(dayId, i, dir) {
+            const d = programDay(dayId), j = i + dir;
+            if (!d || j < 0 || j >= d.ex.length) return;
+            [d.ex[i], d.ex[j]] = [d.ex[j], d.ex[i]];
+            saveAppState();
+        }
+        function delProgEx(dayId, i) {
+            const d = programDay(dayId);
+            if (!d) return;
+            if (d.ex.length <= 1) return toast('Päeval peab olema vähemalt üks harjutus');
+            if (!confirm('Eemaldan harjutuse kavast?')) return;
+            d.ex.splice(i, 1);
+            saveAppState();
+        }
+        function progSets(dayId, i, delta) {
+            const d = programDay(dayId), e = d && d.ex[i];
+            if (!e) return;
+            e.s = Math.min(8, Math.max(1, e.s + delta));
+            saveAppState();
+        }
+        function progReps(dayId, i, which, delta) {
+            const d = programDay(dayId), e = d && d.ex[i];
+            if (!e) return;
+            const r = e.rr.slice();
+            r[which] = Math.min(30, Math.max(1, r[which] + delta));
+            if (r[0] > r[1]) { if (which === 0) r[1] = r[0]; else r[0] = r[1]; }
+            e.rr = r;
+            saveAppState();
+        }
+        function resetProgram() {
+            if (!state.program) return;
+            if (!confirm('Taastan treeneri algse kava? Sinu muudatused kavas kaovad (logid jäävad).')) return;
+            state.program = null;
+            saveAppState();
+            toast('Treeneri kava taastatud');
+        }
+
+        // ---------- Harjutuse info (pildid + juhised) ----------
+        function openExInfo(eIdx) {
+            const ex = state.activeWorkout && state.activeWorkout.exercises[eIdx];
+            if (ex) showExInfo(exIdFor(ex), ex.name, ex.muscle);
+        }
+
+        function openExInfoDay(dayId, i) {
+            const d = generateWorkoutDays().find(x => x.id === dayId);
+            const ex = d && d.exercises[i];
+            if (ex) showExInfo(exIdFor(ex), ex.name, ex.muscle);
+        }
+
+        function closeExInfo() { $('exInfoModal').classList.add('hidden'); }
+
+        function showExInfo(id, name, muscle) {
+            $('exInfoTitle').textContent = name;
+            $('exInfoMuscle').textContent = muscle;
+            $('exInfoModal').classList.remove('hidden');
+            const body = $('exInfoBody');
+            const fill = () => {
+                if (!id) { body.innerHTML = '<p class="text-xs text-mutedText">Sellele harjutusele pole andmebaasis pilti. Vaheta see nupuga "Vaheta", et leida pildiga variant.</p>'; return; }
+                const dbx = exDbById(id);
+                const info = exInstr[id];
+                body.innerHTML = `
+                    <div class="grid grid-cols-2 gap-2">
+                        <img src="${esc(exImg(id, 0))}" alt="" class="w-full rounded-xl bg-cardSubtle" onerror="this.style.visibility='hidden'">
+                        <img src="${esc(exImg(id, 1))}" alt="" class="w-full rounded-xl bg-cardSubtle" onerror="this.style.visibility='hidden'">
+                    </div>
+                    <p class="text-[11px] text-mutedText">Vahend: <strong class="text-white">${esc(dbx ? (EQUIP_LABEL[dbx.e] || dbx.e || '–') : '–')}</strong>${info && info.sec.length ? ' · Lisaks: ' + esc(info.sec.join(', ')) : ''}</p>
+                    ${info && info.ins.length
+                        ? `<ol class="list-decimal pl-4 space-y-1 text-[11px] text-zinc-300">${info.ins.map(s => `<li>${esc(s)}</li>`).join('')}</ol><p class="text-[10px] text-mutedText">Juhised on inglise keeles. Allikas: free-exercise-db (avalik domeen).</p>`
+                        : '<p class="text-[11px] text-mutedText">Laen juhiseid...</p>'}`;
+            };
+            fill();
+            if (id && !exInstr[id]) loadExDb().then(fill).catch(() => {});
+        }
+
+        let openDays = new Set();
+        function toggleDayPreview(id) {
+            if (openDays.has(id)) openDays.delete(id); else openDays.add(id);
+            renderWorkoutsTab();
+        }
+
+        function finishWorkout() {
+            if (!state.activeWorkout) return;
+            let setsDone = 0, vol = 0, bumps = 0;
+            const muscleSets = {};
+            const exLog = [];
+            state.activeWorkout.exercises.forEach(ex => {
+                const done = ex.sets.filter(s => s.done);
+                if (!done.length) return;
+                const mu = fixMuscle(ex.muscle);
+                done.forEach(s => {
+                    setsDone++;
+                    vol += s.kg * s.reps;
+                    muscleSets[mu] = (muscleSets[mu] || 0) + 1;
+                });
+                const lastDone = done[done.length - 1];
+                // Topeltprogressioon: kui kõik seeriad tehtud ja iga seeria saavutas korduste ülempiiri, tõsta kaalu
+                const allHit = ex.rr && done.length === ex.sets.length && done.every(s => s.reps >= ex.rr[1] && s.kg > 0);
+                if (allHit) {
+                    const kg = Math.max(...done.map(s => s.kg));
+                    state.lastLifts[ex.name] = { kg: kg + (kg >= 100 ? 5 : 2.5), reps: ex.rr[0], bumped: true };
+                    bumps++;
+                } else {
+                    state.lastLifts[ex.name] = { kg: lastDone.kg, reps: lastDone.reps };
+                }
+                exLog.push({ name: ex.name, muscle: mu, sets: done.map(s => ({ kg: s.kg, reps: s.reps })) });
+            });
+            if (setsDone === 0) return toast('Märgi vähemalt 1 seeria tehtuks!');
+            state.workoutHistory.unshift({
+                id: Date.now(),
+                date: dateKey(),
+                name: state.activeWorkout.title,
+                sets: setsDone,
+                volume: Math.round(vol),
+                muscleSets,
+                ex: exLog
+            });
+            state.activeWorkout = null;
+            stopTimer();
+            saveAppState();
+            toast(`Trenn salvestatud! (${setsDone} seeriat)${bumps ? ` · ${bumps} harjutusel kaal tõuseb` : ''}`);
+        }
+
+        function cancelWorkout() {
+            if (!confirm('Katkestan trenni ilma salvestamata?')) return;
+            state.activeWorkout = null;
+            stopTimer();
+            saveAppState();
+        }
+
+        function deleteWorkout(id) {
+            if (!confirm('Kustutan selle trenni logist?')) return;
+            state.workoutHistory = state.workoutHistory.filter(h => h.id !== id);
+            saveAppState();
+        }
+
+        function formatTime(sec) {
+            return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+        }
+
+        function tickTimer() {
+            const rem = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
+            document.getElementById('timerText').textContent = formatTime(rem);
+            if (rem <= 0) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                toast('Puhkepaus läbi!');
+            }
+        }
+
+        function startTimer(sec) {
+            if (timerInterval) clearInterval(timerInterval);
+            restSeconds = sec;
+            timerEnd = Date.now() + sec * 1000;
+            tickTimer();
+            timerInterval = setInterval(tickTimer, 250);
+        }
+
+        function setRestPreset(sec) { restManual = true; startTimer(sec); }
+
+        function stopTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
+            document.getElementById('timerText').textContent = formatTime(restSeconds);
+        }
+
+        function renderWorkoutsTab() {
+            ensureExDb();
+            const p = state.profile;
+            const days = generateWorkoutDays();
+            $('planBadgeText').textContent = `${days.length}× nädalas • treeneri kava${state.program ? ' (muudetud)' : ''}`;
+            $('planSplitSub').textContent = days.map(d => d.title.replace(/^\d+\.\s*/, '')).join(' · ');
+
+            $('programBar').innerHTML = `
+                <button onclick="toggleEditMode()" class="flex-1 py-2.5 rounded-full text-xs font-bold ${editMode ? 'bg-white text-black' : 'bg-cardGrey border border-borderGrey text-white'}">${editMode ? 'Valmis' : 'Muuda kava'}</button>
+                ${state.program ? `<button onclick="resetProgram()" class="px-4 py-2.5 rounded-full text-xs font-bold bg-cardGrey border border-borderGrey text-mutedText">Taasta treeneri kava</button>` : ''}`;
+
+            const activeBox = $('activeSessionBox');
+            if (state.activeWorkout) {
+                activeBox.classList.remove('hidden');
+                $('activeWorkoutName').textContent = state.activeWorkout.title;
+                $('activeExercisesContainer').innerHTML = state.activeWorkout.exercises.map((ex, eIdx) => `
+                    <div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey space-y-2.5">
+                        <div class="flex items-center gap-3">
+                            ${exThumb(ex, 'w-14 h-14', `openExInfo(${eIdx})`)}
+                            <div class="min-w-0 flex-1">
+                                <h4 class="text-xs font-bold text-white">${esc(ex.name)}</h4>
+                                <span class="text-[10px] text-mutedText">${esc(ex.muscle)}${ex.rr ? ` • siht ${ex.rr[0]}–${ex.rr[1]} kordust • puhkus ${formatTime(ex.rest || 120)}` : ''}</span>
+                                ${ex.bumped ? '<span class="block text-[10px] text-emerald-400">↑ Eelmine kord täitsid ülemise piiri, kaal on tõstetud</span>' : ''}
+                                <div class="flex gap-3 mt-1">
+                                    <button onclick="openExInfo(${eIdx})" class="text-[11px] text-white underline">Juhised</button>
+                                    <button onclick="openExPicker('swap', ${eIdx})" class="text-[11px] text-white underline">Vaheta</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5">
+                            ${ex.sets.map((s, sIdx) => `
+                                <div class="flex items-center gap-2 text-xs ${s.done ? 'opacity-50' : ''}">
+                                    <span class="w-4 text-mutedText font-mono">${sIdx + 1}</span>
+                                    <div class="flex-1 bg-cardGrey rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                                        <input type="text" inputmode="decimal" value="${s.kg}" onchange="editSetNumber(${eIdx}, ${sIdx}, 'kg', this.value)" class="w-14 bg-transparent text-white font-bold focus:outline-none">
+                                        <span class="text-[10px] text-mutedText">kg</span>
+                                    </div>
+                                    <div class="flex-1 bg-cardGrey rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                                        <input type="text" inputmode="numeric" value="${s.reps}" onchange="editSetNumber(${eIdx}, ${sIdx}, 'reps', this.value)" class="w-10 bg-transparent text-white font-bold focus:outline-none">
+                                        <span class="text-[10px] text-mutedText">kord.</span>
+                                    </div>
+                                    <button onclick="toggleSetCheck(${eIdx}, ${sIdx})" aria-label="Märgi seeria tehtuks" class="w-9 h-9 rounded-full font-bold flex items-center justify-center transition ${s.done ? 'bg-white text-black' : 'bg-cardGrey text-mutedText hover:text-white'}">✓</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                activeBox.classList.add('hidden');
+            }
+
+            const raw = state.program ? state.program.days : buildProgramDays(p);
+            $('workoutDaysList').innerHTML = days.map((d, di) => {
+                if (editMode) {
+                    const rd = raw[di];
+                    return `
+                    <div class="bg-cardGrey rounded-3xl p-4 border border-white/30 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white">${esc(d.title)}</h3>
+                            <span class="text-[11px] text-mutedText">${d.subtitle}</span>
+                        </div>
+                        ${rd.ex.map((e, i) => `
+                            <div class="bg-pureBlack rounded-2xl p-2.5 border border-borderGrey">
+                                <div class="flex items-center gap-2.5">
+                                    ${exThumb(e, 'w-10 h-10', `openExInfoDay('${d.id}', ${i})`)}
+                                    <div class="min-w-0 flex-1">
+                                        <span class="text-xs font-bold text-white block">${esc(e.name)}</span>
+                                        <span class="text-[10px] text-mutedText">${esc(e.muscle)}</span>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs">
+                                    <div class="flex items-center gap-1">
+                                        <button onclick="progSets('${d.id}', ${i}, -1)" aria-label="Vähem seeriaid" class="w-8 h-8 rounded-full bg-cardGrey text-white font-bold">−</button>
+                                        <span class="text-white font-bold w-16 text-center">${e.s} seeriat</span>
+                                        <button onclick="progSets('${d.id}', ${i}, 1)" aria-label="Rohkem seeriaid" class="w-8 h-8 rounded-full bg-cardGrey text-white font-bold">+</button>
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        <button onclick="progReps('${d.id}', ${i}, 0, -1)" aria-label="Alampiir väiksemaks" class="w-7 h-8 rounded-lg bg-cardGrey text-white">−</button>
+                                        <span class="text-white font-bold">${e.rr[0]}</span>
+                                        <button onclick="progReps('${d.id}', ${i}, 0, 1)" aria-label="Alampiir suuremaks" class="w-7 h-8 rounded-lg bg-cardGrey text-white">+</button>
+                                        <span class="text-mutedText">–</span>
+                                        <button onclick="progReps('${d.id}', ${i}, 1, -1)" aria-label="Ülempiir väiksemaks" class="w-7 h-8 rounded-lg bg-cardGrey text-white">−</button>
+                                        <span class="text-white font-bold">${e.rr[1]}</span>
+                                        <button onclick="progReps('${d.id}', ${i}, 1, 1)" aria-label="Ülempiir suuremaks" class="w-7 h-8 rounded-lg bg-cardGrey text-white">+</button>
+                                    </div>
+                                </div>
+                                <div class="flex gap-1.5 mt-2">
+                                    <button onclick="moveProgEx('${d.id}', ${i}, -1)" aria-label="Üles" class="w-9 h-8 rounded-lg bg-cardGrey text-white">↑</button>
+                                    <button onclick="moveProgEx('${d.id}', ${i}, 1)" aria-label="Alla" class="w-9 h-8 rounded-lg bg-cardGrey text-white">↓</button>
+                                    <button onclick="openExPicker('pswap', ${i}, '${d.id}')" class="flex-1 h-8 rounded-lg bg-cardGrey text-white text-[11px] font-bold">Vaheta</button>
+                                    <button onclick="delProgEx('${d.id}', ${i})" aria-label="Eemalda" class="w-9 h-8 rounded-lg bg-cardGrey text-rose-400">✕</button>
+                                </div>
+                            </div>`).join('')}
+                        <button onclick="openExPicker('padd', null, '${d.id}')" class="w-full py-2.5 rounded-2xl border border-dashed border-zinc-700 text-xs font-semibold text-mutedText hover:text-white hover:border-white transition">+ Lisa harjutus sellele päevale</button>
+                    </div>`;
+                }
+                const open = openDays.has(d.id);
+                const preview = open ? `
+                    <div class="mt-3 pt-3 border-t border-zinc-800 space-y-2">
+                        ${d.exercises.map((ex, i) => `
+                            <div class="flex items-center gap-3">
+                                ${exThumb(ex, 'w-11 h-11', `openExInfoDay('${d.id}', ${i})`)}
+                                <div class="min-w-0">
+                                    <span class="text-xs font-bold text-white block">${esc(ex.name)}</span>
+                                    <span class="text-[10px] text-mutedText">${esc(ex.muscle)} · ${ex.sets.length} × ${ex.rr[0]}–${ex.rr[1]} · ${ex.sets[0].kg} kg</span>
+                                </div>
+                            </div>`).join('')}
+                    </div>` : '';
+                return `
+                <div class="bg-cardGrey rounded-3xl p-4 border border-borderGrey/60">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-white">${esc(d.title)}</h3>
+                            <p class="text-[11px] text-mutedText mt-0.5">${d.exercises.length} harjutust • ${esc(d.subtitle)}</p>
+                            <button onclick="toggleDayPreview('${d.id}')" class="text-[11px] text-white underline mt-1">${open ? 'Peida harjutused' : 'Näita harjutusi'}</button>
+                        </div>
+                        <button onclick="startWorkoutDay('${d.id}')" class="px-4 py-2 rounded-full bg-white text-black font-bold text-xs hover:bg-zinc-200 transition shrink-0">Alusta</button>
+                    </div>
+                    ${preview}
+                </div>`;
+            }).join('');
+
+            $('loggedWorkoutsList').innerHTML = state.workoutHistory.length === 0
+                ? '<p class="text-xs text-mutedText">Veel pole ühtegi trenni logitud.</p>'
+                : state.workoutHistory.slice(0, 30).map(h => `
+                    <div class="bg-cardGrey/60 rounded-2xl px-4 py-3 border border-borderGrey/40 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <span class="text-xs font-bold text-white block">${esc(h.name)}</span>
+                            <span class="text-[11px] text-mutedText">${fmtDate(h.date)} • ${h.sets} seeriat</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span class="text-xs font-bold text-white">${h.volume.toLocaleString('et-EE')} kg</span>
+                            <button onclick="deleteWorkout(${h.id})" aria-label="Kustuta trenn" class="text-mutedText hover:text-white text-sm p-2">✕</button>
+                        </div>
+                    </div>
+                `).join('');
+        }
+
+        // ==================== LIHASED ====================
+        let muscleDays = 7;   // vaadeldav ajavahemik päevades (7 / 28 / 56)
+
+        // Kaardi tsoonid (vasak pool on joonistatud, mir:true peegeldatakse paremale poole)
+        const ZONES = {
+            front: [
+                { m: 'Trapets', mir: true, d: 'M108 54 L90 58 L76 66 L88 70 L108 62 Z' },
+                { m: 'Külgõlg', mir: true, d: 'M76 66 C62 68 52 80 53 98 L72 96 C70 84 72 74 76 66 Z' },
+                { m: 'Esiõlg', mir: true, d: 'M76 66 L88 70 L84 92 L72 96 C70 84 72 74 76 66 Z' },
+                { m: 'Rind', mir: true, d: 'M88 70 L108 64 L108 110 C94 114 82 108 78 100 L84 92 Z' },
+                { m: 'Biitseps', mir: true, d: 'M53 100 L72 98 L70 134 L55 132 Z' },
+                { m: 'Käsivarred', mir: true, d: 'M55 136 L70 137 L65 190 L50 188 Z' },
+                { m: 'Kõht', mir: false, d: 'M88 114 L132 114 L130 172 L90 172 Z' },
+                { m: 'Kvadriitseps', mir: true, d: 'M76 180 L108 178 L104 258 L78 258 Z' },
+                { m: 'Sääred', mir: true, d: 'M78 268 L104 268 L100 334 L82 334 Z' }
+            ],
+            back: [
+                { m: 'Trapets', mir: false, d: 'M110 52 L134 60 L150 68 L132 98 L110 118 L88 98 L70 68 L86 60 Z' },
+                { m: 'Lai selg', mir: true, d: 'M76 100 L106 120 L106 156 L86 156 C78 138 74 118 76 100 Z' },
+                { m: 'Keskselg', mir: false, d: 'M98 100 L122 100 L120 138 L100 138 Z' },
+                { m: 'Alaselg', mir: false, d: 'M92 158 L128 158 L126 182 L94 182 Z' },
+                { m: 'Tagaõlg', mir: true, d: 'M72 70 C58 72 52 84 53 98 L70 98 L76 76 Z' },
+                { m: 'Triitseps', mir: true, d: 'M53 100 L70 98 L68 134 L55 132 Z' },
+                { m: 'Käsivarred', mir: true, d: 'M55 136 L70 137 L65 190 L50 188 Z' },
+                { m: 'Tuharad', mir: true, d: 'M78 186 L110 184 L110 218 C94 224 80 216 78 186 Z' },
+                { m: 'Tagareis', mir: true, d: 'M78 222 L108 220 L104 262 L80 262 Z' },
+                { m: 'Sääred', mir: true, d: 'M78 268 L104 268 L100 334 L82 334 Z' }
+            ]
+        };
+
+        const BODY_BASE = `
+            <circle cx="110" cy="30" r="19" fill="#2C2C2E" />
+            <rect x="101" y="48" width="18" height="14" rx="4" fill="#2C2C2E" />
+            <rect x="72" y="62" width="76" height="120" rx="12" fill="#232326" />
+            <rect x="76" y="176" width="30" height="90" rx="8" fill="#232326" /><rect x="114" y="176" width="30" height="90" rx="8" fill="#232326" />
+            <rect x="48" y="96" width="24" height="96" rx="8" fill="#232326" /><rect x="148" y="96" width="24" height="96" rx="8" fill="#232326" />
+            <rect x="78" y="336" width="26" height="14" rx="5" fill="#2C2C2E" /><rect x="116" y="336" width="26" height="14" rx="5" fill="#2C2C2E" />
+            <rect x="46" y="192" width="22" height="14" rx="5" fill="#2C2C2E" /><rect x="152" y="192" width="22" height="14" rx="5" fill="#2C2C2E" />`;
+
+        // Pidev värviskaala: 0 seeriat = hall, pool sihist = merevaigukollane, siht täidetud = roheline
+        function heatColor(sets, muscle) {
+            const lo = muscleRange(muscle)[0];
+            const t = Math.max(0, Math.min(1, sets / lo));
+            const stops = [[63, 63, 70], [245, 158, 11], [52, 211, 153]];
+            const seg = t < 0.5 ? 0 : 1;
+            const u = t < 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
+            const a = stops[seg], b = stops[seg + 1];
+            const c = a.map((v, i) => Math.round(v + (b[i] - v) * u));
+            return `rgb(${c[0]},${c[1]},${c[2]})`;
+        }
+
+        function bodySvgHtml(side, perWeek) {
+            const zones = ZONES[side].map(z => {
+                const cls = 'muscle-zone' + (z.m === selectedMuscle ? ' muscle-active' : '');
+                const base = `class="${cls}" onclick="pickMuscle('${z.m}')" fill="${heatColor(perWeek[z.m], z.m)}" stroke="#0D0D0D" stroke-width="1"`;
+                return `<path ${base} d="${z.d}" />` + (z.mir ? `<path ${base} d="${z.d}" transform="translate(220,0) scale(-1,1)" />` : '');
+            }).join('');
+            return BODY_BASE + zones;
+        }
+
+        function weekIndex(dateStr) {
+            const diff = Math.round((parseKey(dateKey()) - parseKey(dateStr)) / 86400000);
+            return diff < 0 ? -1 : Math.floor(diff / 7);
+        }
+
+        function dayDiff(dateStr) {
+            return Math.round((parseKey(dateKey()) - parseKey(dateStr)) / 86400000);
+        }
+
+        // arr[0] = viimased 7 päeva, arr[1] = nädal enne seda jne
+        function muscleWeeks(muscle, n) {
+            const arr = Array(n).fill(0);
+            state.workoutHistory.forEach(h => {
+                const w = weekIndex(h.date);
+                if (w < 0 || w >= n || !h.muscleSets) return;
+                Object.keys(h.muscleSets).forEach(k => { if (fixMuscle(k) === muscle) arr[w] += h.muscleSets[k]; });
+            });
+            return arr;
+        }
+
+        // seeriaid nädalas valitud ajavahemiku keskmisena
+        function perWeekSets(days) {
+            const out = {};
+            MUSCLES.forEach(m => { out[m] = 0; });
+            state.workoutHistory.forEach(h => {
+                const d = dayDiff(h.date);
+                if (d < 0 || d >= days || !h.muscleSets) return;
+                Object.keys(h.muscleSets).forEach(k => { const m = fixMuscle(k); if (m in out) out[m] += h.muscleSets[k]; });
+            });
+            const weeks = days / 7;
+            MUSCLES.forEach(m => { out[m] = Math.round(out[m] / weeks * 10) / 10; });
+            return out;
+        }
+
+        function getWeeklyMuscleSets() { return perWeekSets(7); }
+
+        function muscleVolume7(muscle) {
+            let v = 0;
+            state.workoutHistory.forEach(h => {
+                if (weekIndex(h.date) !== 0) return;
+                (h.ex || []).forEach(e => {
+                    if (fixMuscle(e.muscle) !== muscle) return;
+                    e.sets.forEach(s => { v += (Number(s.kg) || 0) * (Number(s.reps) || 0); });
+                });
+            });
+            return Math.round(v);
+        }
+
+        const e1rm = (kg, reps) => kg > 0 ? kg * (1 + reps / 30) : reps;
+
+        // harjutus -> [{date, val, kg, reps}] vanemast uuemani (parim seeria trenni kohta, hinnanguline 1RM)
+        function exerciseProgress(muscle) {
+            const map = {};
+            state.workoutHistory.slice().reverse().forEach(h => {
+                (h.ex || []).forEach(e => {
+                    if (fixMuscle(e.muscle) !== muscle) return;
+                    let best = -1, bk = 0, br = 0;
+                    e.sets.forEach(s => { const v = e1rm(Number(s.kg) || 0, Number(s.reps) || 0); if (v > best) { best = v; bk = Number(s.kg) || 0; br = Number(s.reps) || 0; } });
+                    (map[e.name] = map[e.name] || []).push({ date: h.date, val: best, kg: bk, reps: br });
+                });
+            });
+            return map;
+        }
+
+        function getMuscleTier(sets, muscle) {
+            const [lo, hi] = muscleRange(muscle);
+            if (sets >= lo) return { tag: `Siht täidetud (${lo}–${hi})`, fill: '#34d399', pill: 'bg-emerald-500/20 text-emerald-400', bar: 'bg-emerald-400' };
+            if (sets >= Math.ceil(lo * 0.6)) return { tag: `Poolel teel (siht ${lo}–${hi})`, fill: '#fbbf24', pill: 'bg-amber-500/20 text-amber-400', bar: 'bg-amber-400' };
+            return { tag: `Vajab trenni (siht ${lo}–${hi})`, fill: '#f43f5e', pill: 'bg-rose-500/20 text-rose-400', bar: 'bg-rose-500' };
+        }
+
+        function muscleAdvice(sets, muscle) {
+            const [lo, hi] = muscleRange(muscle);
+            if (sets > hi) return `${fmtNum(sets)} seeriat nädalas on üle sihtvahemiku (${lo}–${hi}). Kui taastumine on hea, sobib; muidu vähenda mahtu.`;
+            if (sets >= lo) return `Hea maht: ${fmtNum(sets)} seeriat nädalas. Hoia sama tempot ja tõsta kaalu, kui korduste ülempiir täitub.`;
+            if (sets === 0) return `Selle ajavahemiku jooksul pole ühtegi seeriat logitud. Siht on ${lo}–${hi} seeriat nädalas.`;
+            return `Veel ${fmtNum(r1(lo - sets))} seeriat sihini (${lo}–${hi} nädalas). Tee seeriad raskelt, 0–1 kordust enne väsimust.`;
+        }
+
+        function trendSvg(arr, muscle) {
+            const [lo, hi] = muscleRange(muscle);
+            const data = arr.slice().reverse();
+            const W = 300, H = 84, bw = 26;
+            const gap = (W - data.length * bw) / (data.length + 1);
+            const max = Math.max(hi + 1, ...data);
+            const sy = v => H - 16 - (v / max) * (H - 34);
+            let s = `<rect x="0" y="${sy(hi).toFixed(1)}" width="${W}" height="${(sy(lo) - sy(hi)).toFixed(1)}" fill="#ffffff" opacity="0.07" />`;
+            data.forEach((v, i) => {
+                const x = gap + i * (bw + gap);
+                const t = getMuscleTier(v, muscle);
+                const y = sy(v);
+                s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw}" height="${Math.max(1, H - 16 - y).toFixed(1)}" rx="4" fill="${t.fill}" opacity="${i === data.length - 1 ? 1 : 0.7}" />`;
+                s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="bold">${v}</text>`;
+                s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="#8E8E93" font-size="8">${i === data.length - 1 ? 'nüüd' : '-' + (data.length - 1 - i) + 'n'}</text>`;
+            });
+            return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-24 overflow-visible">${s}</svg>`;
+        }
+
+        function sparkSvg(vals) {
+            if (vals.length < 2) return '';
+            const min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+            const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 56 + 2).toFixed(1)},${(16 - ((v - min) / span) * 14).toFixed(1)}`).join(' ');
+            return `<svg viewBox="0 0 60 18" class="w-14 h-5"><polyline points="${pts}" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+        }
+
+        function progressHtml(muscle) {
+            const map = exerciseProgress(muscle);
+            const names = Object.keys(map);
+            if (!names.length) return '<p class="text-[11px] text-mutedText">Selle lihase kohta pole veel harjutusi logitud. Uued trennid salvestavad kaalud ja kordused, siin hakkab nähtuma edenemine.</p>';
+            const fmtSet = s => s.kg > 0 ? `${fmtNum(s.kg)} kg × ${s.reps}` : `${s.reps} kordust`;
+            return names.map(n => {
+                const a = map[n];
+                const first = a[0], last = a[a.length - 1];
+                const delta = first.val > 0 ? Math.round((last.val / first.val - 1) * 100) : 0;
+                const txt = a.length < 2 ? 'esimene logi' : `${delta > 0 ? '+' : ''}${delta}%`;
+                const cls = a.length < 2 ? 'text-mutedText' : (delta > 0 ? 'text-emerald-400' : (delta < 0 ? 'text-rose-400' : 'text-mutedText'));
+                return `
+                    <div class="flex items-center justify-between gap-2 py-2">
+                        <div class="min-w-0">
+                            <span class="text-xs font-bold text-white block">${esc(n)}</span>
+                            <span class="text-[10px] text-mutedText">${a.length > 1 ? fmtSet(first) + ' → ' : ''}${fmtSet(last)}</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">${sparkSvg(a.slice(-10).map(x => x.val))}<span class="text-[11px] font-bold ${cls}">${txt}</span></div>
+                    </div>`;
+            }).join('');
+        }
+
+        function setMuscleDays(d) {
+            muscleDays = d;
+            renderMusclesTab();
+        }
+
+        function pickMuscle(m) {
+            selectedMuscle = m;
+            renderMusclesTab();
+        }
+
+        function renderMusclesTab() {
+            const perWeek = perWeekSets(muscleDays);
+            const weekly = getWeeklyMuscleSets();
+            $('bodySvgFront').innerHTML = bodySvgHtml('front', perWeek);
+            $('bodySvgBack').innerHTML = bodySvgHtml('back', perWeek);
+
+            [[7, 'rng7'], [28, 'rng28'], [56, 'rng56']].forEach(([d, id]) => {
+                $(id).className = d === muscleDays ? 'px-3 py-1 rounded-full bg-white text-black transition' : 'px-3 py-1 rounded-full text-mutedText hover:text-white transition';
+            });
+            $('muscleRangeSub').textContent = muscleDays === 7 ? 'Logitud seeriad viimase 7 päeva jooksul' : `Keskmine seeriate arv nädalas, viimased ${muscleDays / 7} nädalat`;
+
+            const curSets = perWeek[selectedMuscle];
+            const selTier = getMuscleTier(curSets, selectedMuscle);
+            const tagEl = $('muscleStatusTag');
+            tagEl.className = `text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${selTier.pill}`;
+            tagEl.textContent = selTier.tag;
+            $('muscleFocusTitle').textContent = selectedMuscle;
+            const rg = muscleRange(selectedMuscle);
+            $('muscleFocusSets').textContent = `${fmtNum(curSets)} / ${rg[0]}–${rg[1]} seeriat`;
+            $('muscleFocusAdvice').textContent = muscleAdvice(curSets, selectedMuscle);
+
+            const vol = muscleVolume7(selectedMuscle);
+            $('muscleTrend').innerHTML = `
+                <div class="flex justify-between text-[11px] text-mutedText mb-1"><span>Seeriaid nädalas (8 nädalat)</span><span>Koormus 7 p: <strong class="text-white">${vol.toLocaleString('et-EE')} kg</strong></span></div>
+                ${trendSvg(muscleWeeks(selectedMuscle, 8), selectedMuscle)}`;
+            $('muscleProgress').innerHTML = `
+                <div class="text-[11px] text-mutedText mb-1">Edenemine harjutuste kaupa (parim seeria, hinnanguline 1RM)</div>
+                <div class="divide-y divide-zinc-800">${progressHtml(selectedMuscle)}</div>`;
+
+            // järjestatud nimekiri: kõige rohkem seeriaid üleval
+            const order = MUSCLES.slice().sort((a, b) => perWeek[b] - perWeek[a] || MUSCLES.indexOf(a) - MUSCLES.indexOf(b));
+            $('allMusclesBreakdown').innerHTML = order.map(m => {
+                const t = getMuscleTier(perWeek[m], m);
+                const c = perWeek[m];
+                const rg2 = muscleRange(m);
+                const prev = muscleWeeks(m, 2)[1];
+                const pct = Math.min(100, Math.round((c / rg2[1]) * 100));
+                return `
+                    <div onclick="pickMuscle('${m}')" class="cursor-pointer bg-pureBlack p-3 rounded-2xl border ${m === selectedMuscle ? 'border-white' : 'border-borderGrey/60'} transition">
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <span class="font-bold text-white">${m}</span>
+                            <span class="text-mutedText"><strong class="text-white">${fmtNum(c)}</strong> / ${rg2[0]}–${rg2[1]} seeriat${muscleDays === 7 ? ' · eelmine nädal ' + prev : ''}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden"><div class="h-full ${t.bar} rounded-full transition-all duration-300" style="width: ${pct}%"></div></div>
+                    </div>`;
+            }).join('');
+        }
+
+        // ==================== PLAAN JA KAAL ====================
+        function recordWeight() {
+            const val = parseNum(document.getElementById('newWeightInput').value);
+            if (isNaN(val) || val < 35 || val > 220) return toast('Sisesta korrektne kaal');
+            state.profile.weight = r1(val);
+            setTodayWeight(state.profile.weight);
+            document.getElementById('newWeightInput').value = '';
+            recalculatePlanTargets();
+            saveAppState();
+            toast(`Kaal salvestatud: ${state.profile.weight} kg`);
+        }
+
+        function renderPlanTab() {
+            const p = state.profile;
+            const est = getEstimatedTargetDate();
+            document.getElementById('profCurrentKg').textContent = Number(p.weight).toFixed(1);
+            document.getElementById('profGoalKg').textContent = p.targetWeight;
+            document.getElementById('profTargetDateBadge').textContent = est.dateStr;
+            const goalTxt = p.goalType === 'Kaalu hoida' ? 'Kaalu hoida' : `${p.goalType} (${p.weeklyRate.toFixed(2)} kg/nädalas)`;
+            document.getElementById('planSummaryOverview').textContent =
+                `${p.gender} • ${p.age} a • ${p.height} cm • ${goalTxt} • ${p.daysPerWeek}× nädalas trenn • Uni ${p.sleepHours} • ${state.nutrition.targetKcal} kcal päevas`;
+
+            const log = state.weightHistory.slice(-10);
+            const svg = document.getElementById('weightSvgChart');
+            if (log.length < 2) {
+                svg.innerHTML = `<text x="150" y="55" text-anchor="middle" fill="#8E8E93" font-size="11">Salvesta veel üks kaal, et näha graafikut</text>`;
+                return;
+            }
+            const minW = Math.min(...log.map(d => d.kg)) - 0.5;
+            const maxW = Math.max(...log.map(d => d.kg)) + 0.5;
+            const span = (maxW - minW) || 1;
+            const pts = log.map((d, idx) => ({
+                x: (idx / (log.length - 1)) * 260 + 20,
+                y: 75 - ((d.kg - minW) / span) * 55,
+                kg: d.kg, date: d.date
+            }));
+            const dPath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+            svg.innerHTML = `
+                <path d="${dPath}" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                ${pts.map(pt => `
+                    <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="#0D0D0D" stroke="#FFFFFF" stroke-width="2.5" />
+                    <text x="${pt.x.toFixed(1)}" y="${(pt.y - 9).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="bold">${pt.kg}</text>
+                `).join('')}
+                <text x="${pts[0].x}" y="100" text-anchor="middle" fill="#8E8E93" font-size="9">${fmtShort(pts[0].date)}</text>
+                <text x="${pts[pts.length - 1].x}" y="100" text-anchor="middle" fill="#8E8E93" font-size="9">${fmtShort(pts[pts.length - 1].date)}</text>
+            `;
+        }
+
+        // ==================== VARUKOOPIA ====================
+        async function exportData() {
+            const json = JSON.stringify(state, null, 2);
+            const name = `fitly-varukoopia-${dateKey()}.json`;
+            try {
+                const file = new File([json], name, { type: 'application/json' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'Fitly varukoopia' });
+                    return;
+                }
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+            }
+            const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+            const a = document.createElement('a');
+            a.href = url; a.download = name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+            toast('Varukoopia salvestatud');
+        }
+
+        function importData(input) {
+            const file = input.files && input.files[0];
+            input.value = '';
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const obj = JSON.parse(reader.result);
+                    if (!obj || typeof obj !== 'object' || !obj.profile) throw new Error('bad');
+                    if (!confirm('Asendan praegused andmed varukoopiaga?')) return;
+                    const def = getDefaultState();
+                    state = migrateState({ ...def, ...obj, profile: { ...def.profile, ...obj.profile }, nutrition: { ...def.nutrition, ...(obj.nutrition || {}) } });
+                    recalculatePlanTargets();
+                    saveAppState();
+                    toast('Andmed imporditud');
+                } catch (e) {
+                    toast('Fail ei sobi – see ei ole Fitly varukoopia');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // ==================== KÄIVITUS ====================
+        function renderApp() {
+            updateHeader();
+            renderNutritionTab();
+            renderWorkoutsTab();
+            renderMusclesTab();
+            renderPlanTab();
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) return;
+            const t = dateKey();
+            if (t !== lastToday) {
+                if (viewDate === lastToday) viewDate = t;
+                lastToday = t;
+                renderApp();
+            }
+        });
+
+        window.onload = () => {
+            exDbLoadCache();
+            recalculatePlanTargets();
+            renderApp();
+            if (state.activeWorkout) { /* trenn jätkub pärast taaskäivitust */ }
+            try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+            if (!state.hasSeenWizard) openWizard(1);
+        };
+    </script>
+</body>
+</html>
