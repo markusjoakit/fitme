@@ -8,6 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="Fitly">
     <meta name="theme-color" content="#0D0D0D">
+    <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAB2ElEQVR42u3cUa6CMBCG0WHia9n/OlmBGzARRcgvPefZmHT44pWW6zLGKHiljQBxIA7EgTgQB+JAHIgDcSAOEAfiQByIA3EgDsSBOBAH4gBxIA7EgTgQB+JAHIgDcSAOEAfiQByIA3EgDsSBOBAH4kAcIA7EgTgQB+JAHIgDcSAOxAHiQByIgzM8znvrbdv2v3hdVxcjbXqdsLYvXq+MC6bXCWvTR+b0OmRt+gicXuesTR9p03O3gjgQB+JAHIgDcVB3PluxSVX/v1my/yCmlaGeo3EoY8I+Whn68IUUdyuIA3EgDsSBOBAH4kAcUNf9x1t5AN0nB+JAHCAOxIE4EAfiQByIA3EgDsQB4kAciIO698M+0/7UddpTTj45EAfiQByIA3EgDsSBOBAH4ij72XPZc03beYcyfvBnRR9TlVGfnsq+fV+/nnCnM21fSBEH4kAciANxIA7mjuP4TfbMW21p0+uoFdqEjZpe56xQGWnT65AVKiNwessYw8XA3QriQByIA3EgDsSBOBAH4gBxIA7EgTgQB+JAHIgDcSAOEAfiQByIA3EgDsSBOBAH4kAcIA7EgTgQB+JAHIgDcSAOxAHiQByIA3EgDsSBOBAH4kAcIA7EgTj4uSd8GliVXSrMQwAAAABJRU5ErkJggg==">
     <title>Fitly — Isiklik Treening & Toitumine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -188,6 +189,9 @@
             <!-- Toidulisandid -->
             <div id="suppCard" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-2"></div>
 
+            <!-- Vesi -->
+            <div id="waterCard" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3"></div>
+
             <!-- Skanneri nupp -->
             <button onclick="openScannerModal()" class="w-full py-3.5 px-4 rounded-2xl bg-cardGrey hover:bg-cardSubtle border border-borderGrey flex items-center justify-between transition">
                 <div class="flex items-center gap-3">
@@ -247,6 +251,7 @@
                 <button onclick="openWizard(6)" class="px-3 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white transition shrink-0">Muuda</button>
             </div>
 
+            <div id="deloadBanner" class="hidden"></div>
             <div id="programBar" class="flex gap-2"></div>
             <div id="workoutDaysList" class="space-y-3"></div>
 
@@ -331,6 +336,7 @@
 
         <!-- ==================== TAB 4: PLAAN ==================== -->
         <main id="tab-plan" class="fade-in hidden flex-1 px-5 pt-4 pb-32 space-y-4">
+            <div id="weekSummary" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3"></div>
             <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <div>
@@ -345,8 +351,17 @@
                     <button onclick="recordWeight()" class="px-5 py-3 rounded-2xl bg-white text-black font-bold text-xs hover:bg-zinc-200 transition">Salvesta</button>
                 </div>
 
+                <div id="weightStats" class="grid grid-cols-3 gap-2"></div>
+                <div id="weightAdvice" class="hidden text-[11px] text-mutedText leading-relaxed"></div>
+
                 <div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey/70">
                     <svg id="weightSvgChart" viewBox="0 0 300 105" class="w-full h-28 overflow-visible"></svg>
+                    <div class="flex items-center gap-3 mt-1.5 text-[10px] text-mutedText"><span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-white"></span>Kaal</span><span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-amber-400"></span>7 päeva keskmine</span></div>
+                </div>
+
+                <div>
+                    <span class="text-[11px] text-mutedText block mb-1.5">Viimased kirjed</span>
+                    <div id="weightLog" class="space-y-1"></div>
                 </div>
             </div>
 
@@ -421,6 +436,15 @@
                 <p id="scanStatus" class="hidden text-[11px] text-mutedText"></p>
                 <p id="foodMsg" class="hidden text-xs rounded-xl px-3 py-2"></p>
                 <div id="foodResults" class="hidden space-y-1.5"></div>
+
+                <div id="favBox" class="hidden">
+                    <span class="text-[11px] text-mutedText block mb-1.5">★ Lemmikud (lisab sama portsjoni):</span>
+                    <div id="favFoods" class="flex flex-wrap gap-1.5"></div>
+                </div>
+                <div id="recentBox" class="hidden">
+                    <span class="text-[11px] text-mutedText block mb-1.5">Viimati kasutatud (lisab sama portsjoni):</span>
+                    <div id="recentFoods" class="flex flex-wrap gap-1.5"></div>
+                </div>
 
                 <div>
                     <span class="text-[11px] text-mutedText block mb-1.5">Kiirvalik (100g kohta):</span>
@@ -658,6 +682,8 @@
             if (!s.swaps || typeof s.swaps !== 'object') s.swaps = {};
             if (!s.program || !Array.isArray(s.program.days)) s.program = null;
             if (!Array.isArray(s.supplements)) s.supplements = [];
+            if (!Array.isArray(s.favFoods)) s.favFoods = [];
+            if (!Array.isArray(s.weightHistory) || !s.weightHistory.length) s.weightHistory = [{ date: dateKey(), kg: (s.profile && s.profile.weight) || 74 }];
             if (!s.days || typeof s.days !== 'object') s.days = {};
             return s;
         }
@@ -784,7 +810,7 @@
         }
 
         function emptyDay() {
-            return { meals: { 'Hommikusöök': [], 'Lõunasöök': [], 'Õhtusöök': [], 'Vahepalad': [] }, creatine: false, supp: {} };
+            return { meals: { 'Hommikusöök': [], 'Lõunasöök': [], 'Õhtusöök': [], 'Vahepalad': [] }, creatine: false, supp: {}, water: 0 };
         }
 
         function getDefaultState() {
@@ -809,6 +835,8 @@
                 nutrition: { targetKcal: 0, surplusKcal: 0, maintenance: 0, targetProt: 0, targetFat: 0, targetCarb: 0 },
                 days: {},
                 supplements: [],
+                favFoods: [],
+                deloadSnooze: '',
                 activeWorkout: null,
                 workoutHistory: [],
                 lastLifts: {},
@@ -1343,6 +1371,7 @@
             }).join('');
 
             renderSuppCard(day);
+            renderWaterCard(day);
 
             // Toidukorrad
             document.getElementById('mealsContainer').innerHTML = MEAL_NAMES.map(meal => {
@@ -1355,7 +1384,10 @@
                                 <h3 class="text-sm font-bold text-white">${meal}</h3>
                                 <span class="text-xs text-mutedText">${sumKcal} kcal</span>
                             </div>
-                            <button onclick="openScannerModal('${meal}')" class="px-3.5 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-xs font-bold text-white transition">+ Lisa</button>
+                            <div class="flex items-center gap-1.5">
+                                ${items.length === 0 && ((((state.days[addDays(viewDate, -1)] || {}).meals || {})[meal] || []).length) ? `<button onclick="copyMealFromYesterday('${meal}')" class="px-3 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-[11px] font-bold text-mutedText hover:text-white transition">Kopeeri eilsest</button>` : ''}
+                                <button onclick="openScannerModal('${meal}')" class="px-3.5 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-xs font-bold text-white transition">+ Lisa</button>
+                            </div>
                         </div>
                         ${items.length === 0 ? `<p class="text-xs text-mutedText py-1">Pole veel logitud</p>` : `
                             <div class="space-y-1.5">
@@ -1365,7 +1397,10 @@
                                             <p class="text-xs font-bold text-white">${esc(item.name)}</p>
                                             <p class="text-[11px] text-mutedText">${item.kcal} kcal • V ${item.prot}g · R ${item.fat}g · S ${item.carb}g</p>
                                         </div>
-                                        <button onclick="removeMealItem('${meal}', ${item.id})" aria-label="Eemalda" class="text-mutedText hover:text-white text-sm p-2 shrink-0">✕</button>
+                                        <div class="flex items-center shrink-0">
+                                            <button onclick="toggleFav('${meal}', ${item.id})" aria-label="Lemmik" class="text-sm p-2 ${isFav(item.name) ? 'text-amber-400' : 'text-mutedText hover:text-white'}">${isFav(item.name) ? '★' : '☆'}</button>
+                                            <button onclick="removeMealItem('${meal}', ${item.id})" aria-label="Eemalda" class="text-mutedText hover:text-white text-sm p-2">✕</button>
+                                        </div>
                                     </div>
                                 `).join('')}
                             </div>`}
@@ -1373,11 +1408,109 @@
             }).join('');
         }
 
+        // ---------- Lemmikud, viimati kasutatud, kopeeri eilsest ----------
+        let quickList = [];
+        const cloneFood = it => ({ id: Date.now() + Math.floor(Math.random() * 1000), name: it.name, kcal: it.kcal, prot: it.prot, carb: it.carb, fat: it.fat, micro: JSON.parse(JSON.stringify(it.micro || {})) });
+        const isFav = name => state.favFoods.some(f => f.name === name);
+
+        function recentFoodList() {
+            const out = [];
+            const seen = new Set(state.favFoods.map(f => f.name));
+            const keys = Object.keys(state.days).sort().reverse();
+            for (const k of keys) {
+                const d = state.days[k];
+                if (!d || !d.meals) continue;
+                for (const meal of MEAL_NAMES) {
+                    const items = (d.meals[meal] || []).slice().reverse();
+                    for (const it of items) {
+                        if (!it || seen.has(it.name)) continue;
+                        seen.add(it.name);
+                        out.push(it);
+                        if (out.length >= 12) return out;
+                    }
+                }
+            }
+            return out;
+        }
+
+        function renderQuickFoods() {
+            const favs = state.favFoods;
+            const recent = recentFoodList();
+            quickList = favs.concat(recent);
+            const chip = (it, i) => `<button onclick="addQuickFood(${i})" class="px-3 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-[11px] font-medium text-white transition text-left">${esc(it.name)} <span class="text-mutedText">· ${it.kcal} kcal</span></button>`;
+            $('favBox').classList.toggle('hidden', !favs.length);
+            $('favFoods').innerHTML = favs.map((it, i) => chip(it, i)).join('');
+            $('recentBox').classList.toggle('hidden', !recent.length);
+            $('recentFoods').innerHTML = recent.map((it, i) => chip(it, favs.length + i)).join('');
+        }
+
+        function addQuickFood(i) {
+            const it = quickList[i];
+            if (!it) return;
+            const meal = $('foundMealTarget').value;
+            getDay(viewDate, true).meals[meal].push(cloneFood(it));
+            closeScannerModal();
+            saveAppState();
+            toast(`Lisatud: ${it.name}`);
+        }
+
+        function toggleFav(meal, id) {
+            const day = getDay(viewDate, false);
+            const it = (day.meals[meal] || []).find(x => x.id === id);
+            if (!it) return;
+            if (isFav(it.name)) {
+                state.favFoods = state.favFoods.filter(f => f.name !== it.name);
+                toast('Eemaldatud lemmikutest');
+            } else {
+                state.favFoods.push(cloneFood(it));
+                toast('Lisatud lemmikutesse ★');
+            }
+            saveAppState();
+        }
+
+        function copyMealFromYesterday(meal) {
+            const prev = state.days[addDays(viewDate, -1)];
+            const items = (prev && prev.meals && prev.meals[meal]) || [];
+            if (!items.length) return toast('Eile selles söögikorras midagi pole');
+            const day = getDay(viewDate, true);
+            items.forEach(it => day.meals[meal].push(cloneFood(it)));
+            saveAppState();
+            toast(`Kopeeritud eilsest: ${items.length} toitu`);
+        }
+
         function removeMealItem(meal, id) {
             const day = getDay(viewDate, true);
             day.meals[meal] = day.meals[meal].filter(i => i.id !== id);
             saveAppState();
             toast('Eemaldatud');
+        }
+
+        // ==================== VESI ====================
+        function waterTarget() {
+            const ml = Math.round((state.profile.weight || 70) * 35 / 100) * 100;
+            return Math.min(4500, Math.max(2000, ml));
+        }
+        function renderWaterCard(day) {
+            const ml = day.water || 0;
+            const tg = waterTarget();
+            const pct = Math.min(100, ml / tg * 100);
+            const l = v => (Math.round(v / 100) / 10).toFixed(1).replace('.', ',');
+            $('waterCard').innerHTML = `
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-white">Vesi</h3>
+                    <span class="text-xs text-mutedText"><strong class="text-white">${l(ml)}</strong> / ${l(tg)} l</span>
+                </div>
+                <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden"><div class="h-full ${ml >= tg ? 'bg-emerald-400' : 'bg-sky-400'} rounded-full transition-all duration-300" style="width: ${pct}%"></div></div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="changeWater(-250)" class="py-2.5 rounded-full bg-pureBlack border border-borderGrey text-xs font-bold text-mutedText hover:text-white">−250 ml</button>
+                    <button onclick="changeWater(250)" class="py-2.5 rounded-full bg-white text-black text-xs font-bold">+250 ml</button>
+                    <button onclick="changeWater(500)" class="py-2.5 rounded-full bg-white text-black text-xs font-bold">+500 ml</button>
+                </div>`;
+        }
+        function changeWater(d) {
+            const day = getDay(viewDate, true);
+            day.water = Math.max(0, (day.water || 0) + d);
+            saveAppState();
         }
 
         // ==================== TOIDULISANDID ====================
@@ -1503,6 +1636,7 @@
             showFoodMsg('');
             document.getElementById('foodQueryInput').value = '';
             document.getElementById('scannerModal').classList.remove('hidden');
+            renderQuickFoods();
             document.getElementById('estonianPresets').innerHTML = ESTONIAN_STAPLES.map((item, idx) => `
                 <button onclick="pickPresetFood(${idx})" class="px-3 py-1.5 rounded-full bg-pureBlack border border-borderGrey hover:border-white text-[11px] font-medium text-white transition">${esc(item.name)}</button>
             `).join('');
@@ -1932,6 +2066,37 @@
             toast(`Alustasid: ${found.title}`);
         }
 
+        // ---------- Eelmine kord, rekordid, soojendus ----------
+        function exPrevSets(name) {
+            const h = state.workoutHistory.find(w => (w.ex || []).some(e => e.name === name));
+            if (!h) return null;
+            const e = h.ex.find(x => x.name === name);
+            return { date: h.date, sets: e.sets };
+        }
+        function exBest(name) {
+            let best = null;
+            state.workoutHistory.forEach(w => (w.ex || []).forEach(e => {
+                if (e.name !== name) return;
+                e.sets.forEach(st => {
+                    if (!(st.kg > 0)) return;
+                    const v = e1rm(st.kg, st.reps);
+                    if (!best || v > best.v) best = { v, kg: st.kg, reps: st.reps };
+                });
+            }));
+            return best;
+        }
+        function warmupSets(kg) {
+            const rnd = v => Math.round(v / 2.5) * 2.5;
+            const out = [];
+            [[0.5, 8], [0.7, 5], [0.85, 3]].forEach(([f, r]) => {
+                const w = rnd(kg * f);
+                if (w >= 20 && w < kg && (!out.length || out[out.length - 1].kg !== w)) out.push({ kg: w, reps: r });
+            });
+            return out;
+        }
+        let warmShown = {};
+        function toggleWarm(i) { warmShown[i] = !warmShown[i]; renderWorkoutsTab(); }
+
         function toggleSetCheck(exIdx, sIdx) {
             const ex = state.activeWorkout.exercises[exIdx];
             const s = ex.sets[sIdx];
@@ -1939,7 +2104,9 @@
             if (s.done) {
                 const sec = restManual ? restSeconds : (ex.rest || restSeconds);
                 startTimer(sec);
-                toast(`Seeria tehtud! Puhkepaus ${formatTime(sec)}`);
+                const best = exBest(ex.name);
+                const isPr = best && s.kg > 0 && e1rm(s.kg, s.reps) > best.v + 0.01;
+                toast(isPr ? `🏆 Uus rekord! ${fmtNum(s.kg)} kg × ${s.reps}` : `Seeria tehtud! Puhkepaus ${formatTime(sec)}`);
             }
             saveAppState();
         }
@@ -2160,7 +2327,7 @@
 
         function finishWorkout() {
             if (!state.activeWorkout) return;
-            let setsDone = 0, vol = 0, bumps = 0;
+            let setsDone = 0, vol = 0, bumps = 0, prs = 0;
             const muscleSets = {};
             const exLog = [];
             state.activeWorkout.exercises.forEach(ex => {
@@ -2173,6 +2340,8 @@
                     muscleSets[mu] = (muscleSets[mu] || 0) + 1;
                 });
                 const lastDone = done[done.length - 1];
+                const bestBefore = exBest(ex.name);
+                if (bestBefore && done.some(s => s.kg > 0 && e1rm(s.kg, s.reps) > bestBefore.v + 0.01)) prs++;
                 // Topeltprogressioon: kui kõik seeriad tehtud ja iga seeria saavutas korduste ülempiiri, tõsta kaalu
                 const allHit = ex.rr && done.length === ex.sets.length && done.every(s => s.reps >= ex.rr[1] && s.kg > 0);
                 if (allHit) {
@@ -2197,7 +2366,8 @@
             state.activeWorkout = null;
             stopTimer();
             saveAppState();
-            toast(`Trenn salvestatud! (${setsDone} seeriat)${bumps ? ` · ${bumps} harjutusel kaal tõuseb` : ''}`);
+            warmShown = {};
+            toast(`Trenn salvestatud! (${setsDone} seeriat)${prs ? ` · 🏆 ${prs} rekordit` : ''}${bumps ? ` · ${bumps} harjutusel kaal tõuseb` : ''}`);
         }
 
         function cancelWorkout() {
@@ -2243,8 +2413,53 @@
             document.getElementById('timerText').textContent = formatTime(restSeconds);
         }
 
+        // ---------- Deload meeldetuletus ----------
+        function weekStart(key) { const d = parseKey(key); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return dateKey(d); }
+        function trainStreakWeeks() {
+            const counts = {};
+            state.workoutHistory.forEach(h => { const w = weekStart(h.date); counts[w] = (counts[w] || 0) + 1; });
+            let w = weekStart(dateKey());
+            let streak = 0;
+            if ((counts[w] || 0) < 2) w = addDays(w, -7);   // käimasolev nädal võib olla pooleli
+            while ((counts[w] || 0) >= 2) { streak++; w = addDays(w, -7); }
+            return streak;
+        }
+        function snoozeDeload() { state.deloadSnooze = addDays(dateKey(), 21); saveAppState(); }
+        function renderDeloadBanner() {
+            const box = $('deloadBanner');
+            const streak = trainStreakWeeks();
+            const snoozed = state.deloadSnooze && dateKey() <= state.deloadSnooze;
+            if (streak < 6 || snoozed) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div class="bg-amber-400/10 border border-amber-400/40 rounded-2xl p-3.5 space-y-2">
+                    <p class="text-xs font-bold text-amber-300">Treenid juba ${streak} nädalat järjest</p>
+                    <p class="text-[11px] text-mutedText leading-relaxed">Kaalu kergemat nädalat (deload): sama harjutused, kaal ~10% väiksem ja seeriaid ~pool vähem. Taastumine on see, kus lihas päriselt kasvab.</p>
+                    <button onclick="snoozeDeload()" class="px-3.5 py-1.5 rounded-full bg-pureBlack border border-borderGrey text-[11px] font-bold text-white">Hiljem (3 nädalat)</button>
+                </div>`;
+        }
+
+        // ---------- Ekraan ärkvel treeningu ajal ----------
+        let wakeLock = null;
+        async function syncWakeLock() {
+            try {
+                if (!('wakeLock' in navigator)) return;
+                if (state.activeWorkout && !document.hidden) {
+                    if (!wakeLock) {
+                        wakeLock = await navigator.wakeLock.request('screen');
+                        wakeLock.addEventListener('release', () => { wakeLock = null; });
+                    }
+                } else if (wakeLock) {
+                    await wakeLock.release();
+                    wakeLock = null;
+                }
+            } catch (e) { wakeLock = null; }
+        }
+
         function renderWorkoutsTab() {
             ensureExDb();
+            renderDeloadBanner();
+            syncWakeLock();
             const p = state.profile;
             const days = generateWorkoutDays();
             $('planBadgeText').textContent = `${days.length}× nädalas • treeneri kava${state.program ? ' (muudetud)' : ''}`;
@@ -2266,7 +2481,19 @@
                                 <h4 class="text-xs font-bold text-white">${esc(ex.name)}</h4>
                                 <span class="text-[10px] text-mutedText">${esc(ex.muscle)}${ex.rr ? ` • siht ${ex.rr[0]}–${ex.rr[1]} kordust • puhkus ${formatTime(ex.rest || 120)}` : ''}</span>
                                 ${ex.bumped ? '<span class="block text-[10px] text-emerald-400">↑ Eelmine kord täitsid ülemise piiri, kaal on tõstetud</span>' : ''}
+                                ${(() => {
+                                    const pv = exPrevSets(ex.name), bs = exBest(ex.name);
+                                    const parts = [];
+                                    if (pv) parts.push(`Eelmine kord (${fmtShort(pv.date)}): ${pv.sets.map(x => `${fmtNum(x.kg)}×${x.reps}`).join(', ')}`);
+                                    if (bs) parts.push(`Rekord: ${fmtNum(bs.kg)} kg × ${bs.reps}`);
+                                    return parts.length ? `<span class="block text-[10px] text-mutedText mt-0.5">${parts.join(' · ')}</span>` : '';
+                                })()}
+                                ${(() => {
+                                    const wk = ex.sets.length && ex.sets[0].kg >= 40 ? warmupSets(ex.sets[0].kg) : [];
+                                    return warmShown[eIdx] && wk.length ? `<span class="block text-[10px] text-amber-300 mt-0.5">Soojendus: ${wk.map(x => `${fmtNum(x.kg)}×${x.reps}`).join(' → ')}</span>` : '';
+                                })()}
                                 <div class="flex gap-3 mt-1">
+                                    ${ex.sets.length && ex.sets[0].kg >= 40 ? `<button onclick="toggleWarm(${eIdx})" class="text-[11px] text-white underline">Soojendus</button>` : ''}
                                     <button onclick="openExInfo(${eIdx})" class="text-[11px] text-white underline">Juhised</button>
                                     <button onclick="openExPicker('swap', ${eIdx})" class="text-[11px] text-white underline">Vaheta</button>
                                 </div>
@@ -2638,6 +2865,79 @@
             toast(`Kaal salvestatud: ${state.profile.weight} kg`);
         }
 
+        function weightSorted() {
+            return state.weightHistory.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+        }
+        function daysBetween(a, b) { return Math.round((parseKey(a) - parseKey(b)) / 86400000); }
+        // 7 päeva libisev keskmine: kõik kirjed, mis jäävad (kuupäev-6 .. kuupäev)
+        function movingAvg(list, i) {
+            const d = list[i].date;
+            const w = list.filter(x => x.date <= d && daysBetween(d, x.date) <= 6);
+            return w.reduce((a, x) => a + x.kg, 0) / w.length;
+        }
+        function weightTrendPerWeek(list) {
+            const t = dateKey();
+            const pts = list.filter(x => daysBetween(t, x.date) <= 28).map(x => ({ x: -daysBetween(t, x.date), y: x.kg }));
+            if (pts.length < 4) return null;
+            const span = pts[pts.length - 1].x - pts[0].x;
+            if (span < 10) return null;
+            const n = pts.length;
+            const mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
+            const num = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0);
+            const den = pts.reduce((a, p) => a + (p.x - mx) * (p.x - mx), 0);
+            return den ? (num / den) * 7 : null;
+        }
+
+        function deleteWeight(date) {
+            if (state.weightHistory.length <= 1) return toast('Viimast kaalukirjet ei saa kustutada');
+            if (!confirm(`Kustutan kaalukirje ${fmtShort(date)}?`)) return;
+            state.weightHistory = state.weightHistory.filter(w => w.date !== date);
+            const last = weightSorted().pop();
+            if (last) state.profile.weight = last.kg;
+            recalculatePlanTargets();
+            saveAppState();
+        }
+
+        function renderWeekSummary() {
+            const t = dateKey();
+            const keys = [];
+            for (let i = 6; i >= 0; i--) keys.push(addDays(t, -i));
+            const intakes = keys.map(k => ({ k, c: getIntake(k), w: (state.days[k] && state.days[k].water) || 0 }));
+            const logged = intakes.filter(x => x.c.foods > 0);
+            const n = state.nutrition;
+            const avg = (arr, f) => arr.length ? arr.reduce((a, x) => a + f(x), 0) / arr.length : null;
+            const aK = avg(logged, x => x.c.kcal), aP = avg(logged, x => x.c.prot);
+            const onTarget = logged.filter(x => Math.abs(x.c.kcal - n.targetKcal) <= n.targetKcal * 0.1).length;
+            const waterDays = intakes.filter(x => x.w > 0);
+            const aW = avg(waterDays, x => x.w);
+            const ws = state.workoutHistory.filter(h => keys.includes(h.date));
+            const sets = ws.reduce((a, h) => a + (h.sets || 0), 0);
+            const vol = ws.reduce((a, h) => a + (h.volume || 0), 0);
+            const wl = weightSorted();
+            const cur = wl.filter(x => daysBetween(t, x.date) <= 6);
+            const prv = wl.filter(x => daysBetween(t, x.date) >= 7 && daysBetween(t, x.date) <= 13);
+            const mean = a => a.reduce((s, x) => s + x.kg, 0) / a.length;
+            const wChange = (cur.length && prv.length) ? mean(cur) - mean(prv) : null;
+            const box = (label, val, sub) => `<div class="bg-pureBlack rounded-2xl p-3 border border-borderGrey/70"><span class="text-[10px] text-mutedText block">${label}</span><span class="text-base font-extrabold text-white block mt-0.5">${val}</span><span class="text-[10px] text-mutedText block">${sub}</span></div>`;
+            const notes = [];
+            if (logged.length < 4) notes.push('Logitud on alla 4 päeva, nii et keskmised on ebatäpsed.');
+            if (aP != null && aP < n.targetProt * 0.9) notes.push(`Valk jäi sihist ~${Math.round(n.targetProt - aP)} g päevas allapoole.`);
+            if (aK != null && n.targetKcal && Math.abs(aK - n.targetKcal) > n.targetKcal * 0.1) notes.push(`Kalorid olid keskmiselt ${aK > n.targetKcal ? 'üle' : 'alla'} sihi (${Math.round(Math.abs(aK - n.targetKcal))} kcal).`);
+            if (ws.length < Math.max(1, state.profile.daysPerWeek - 1)) notes.push(`Treeninguid ${ws.length}, plaanis on ${state.profile.daysPerWeek}.`);
+            if (!notes.length) notes.push('Nädal kulges plaani järgi. Hästi tehtud.');
+            $('weekSummary').innerHTML = `
+                <div class="flex items-center justify-between"><h3 class="text-base font-bold text-white">Nädala kokkuvõte</h3><span class="text-[11px] text-mutedText">viimased 7 päeva</span></div>
+                <div class="grid grid-cols-2 gap-2">
+                    ${box('Kalorid (keskmine)', aK == null ? '–' : `${Math.round(aK)} kcal`, `siht ${n.targetKcal} · ${onTarget}/${logged.length} päeva ±10%`)}
+                    ${box('Valk (keskmine)', aP == null ? '–' : `${Math.round(aP)} g`, `siht ${n.targetProt} g`)}
+                    ${box('Treeninguid', `${ws.length}`, `${sets} seeriat · ${Math.round(vol).toLocaleString('et-EE')} kg maht`)}
+                    ${box('Kaal (7 p keskm.)', wChange == null ? (cur.length ? `${r1(mean(cur))} kg` : '–') : `${wChange > 0 ? '+' : ''}${(Math.round(wChange * 100) / 100).toFixed(2)} kg`, wChange == null ? 'võrdlust pole' : 'vs eelmine nädal')}
+                    ${box('Vesi (keskmine)', aW == null ? '–' : `${(Math.round(aW / 100) / 10).toFixed(1).replace('.', ',')} l`, `siht ${(waterTarget() / 1000).toFixed(1).replace('.', ',')} l`)}
+                    ${box('Logitud päevi', `${logged.length}/7`, 'toit sisestatud')}
+                </div>
+                <p class="text-[11px] text-mutedText leading-relaxed">${notes.join(' ')}</p>`;
+        }
+
         function renderPlanTab() {
             const p = state.profile;
             const est = getEstimatedTargetDate();
@@ -2648,26 +2948,72 @@
             document.getElementById('planSummaryOverview').textContent =
                 `${p.gender} • ${p.age} a • ${p.height} cm • ${goalTxt} • ${p.daysPerWeek}× nädalas trenn • Uni ${p.sleepHours} • ${state.nutrition.targetKcal} kcal päevas`;
 
-            const log = state.weightHistory.slice(-10);
+            renderWeekSummary();
+            const all = weightSorted();
+            const t = dateKey();
+            const last7 = all.filter(x => daysBetween(t, x.date) <= 6);
+            const avg7 = last7.length ? last7.reduce((a, x) => a + x.kg, 0) / last7.length : null;
+            const prev7 = all.filter(x => daysBetween(t, x.date) >= 7 && daysBetween(t, x.date) <= 13);
+            const avgPrev = prev7.length ? prev7.reduce((a, x) => a + x.kg, 0) / prev7.length : null;
+            const trend = weightTrendPerWeek(all);
+            const fmtSigned = v => (v > 0 ? '+' : '') + (Math.round(v * 100) / 100).toFixed(2);
+            const statBox = (label, val, sub) => `<div class="bg-pureBlack rounded-2xl p-3 border border-borderGrey/70"><span class="text-[10px] text-mutedText block">${label}</span><span class="text-base font-extrabold text-white block mt-0.5">${val}</span><span class="text-[10px] text-mutedText block">${sub}</span></div>`;
+            $('weightStats').innerHTML =
+                statBox('7 p keskmine', avg7 == null ? '–' : `${r1(avg7)} kg`, last7.length ? `${last7.length} kirjet` : 'pole viimasel nädalal') +
+                statBox('Vs eelmine nädal', (avg7 != null && avgPrev != null) ? `${fmtSigned(avg7 - avgPrev)} kg` : '–', avgPrev == null ? 'andmeid vähe' : `eelmine ${r1(avgPrev)} kg`) +
+                statBox('Trend', trend == null ? '–' : `${fmtSigned(trend)} kg/n`, p.goalType === 'Kaalu hoida' ? 'siht ±0' : `siht ${p.goalType === 'Kaalu kaotada' ? '−' : '+'}${p.weeklyRate.toFixed(2)}`);
+
+            const adv = $('weightAdvice');
+            let advice = '';
+            if (trend != null && p.goalType !== 'Kaalu hoida') {
+                const want = p.goalType === 'Kaalu kaotada' ? -p.weeklyRate : p.weeklyRate;
+                const diff = want - trend;          // positive = vaja rohkem kaalu juurde
+                const kcalAdj = Math.round(Math.abs(diff) * 1100 / 50) * 50;
+                if (Math.abs(diff) >= 0.15 && kcalAdj >= 100) {
+                    const more = diff > 0;
+                    advice = more
+                        ? `Viimase 4 nädala trend on plaanist ${p.goalType === 'Kaalu kaotada' ? 'aeglasem langus' : 'aeglasem tõus'} (${fmtSigned(trend)} vs ${fmtSigned(want)} kg/n). Kui trend püsib veel nädala, ${p.goalType === 'Kaalu kaotada' ? 'söö ~' + kcalAdj + ' kcal päevas vähem' : 'lisa ~' + kcalAdj + ' kcal päevas'}.`
+                        : `Viimase 4 nädala trend on plaanist ${p.goalType === 'Kaalu kaotada' ? 'kiirem langus' : 'kiirem tõus'} (${fmtSigned(trend)} vs ${fmtSigned(want)} kg/n). Kui soovid plaanis püsida, ${p.goalType === 'Kaalu kaotada' ? 'lisa ~' + kcalAdj + ' kcal päevas' : 'söö ~' + kcalAdj + ' kcal päevas vähem'}.`;
+                } else advice = 'Trend on kooskõlas plaaniga. Jätka samamoodi.';
+            } else if (trend == null) {
+                advice = 'Trendi arvutamiseks kaalu ennast vähemalt 4 korda 10+ päeva jooksul (soovitavalt hommikul tühja kõhuga).';
+            }
+            adv.textContent = advice;
+            adv.classList.toggle('hidden', !advice);
+
+            // Kirjed
+            $('weightLog').innerHTML = all.slice().reverse().slice(0, 8).map(w => `
+                <div class="flex items-center justify-between bg-pureBlack rounded-xl px-3 py-1.5 border border-borderGrey/60">
+                    <span class="text-xs text-mutedText">${fmtShort(w.date)}</span>
+                    <span class="text-xs font-bold text-white">${r1(w.kg)} kg</span>
+                    <button onclick="deleteWeight('${w.date}')" aria-label="Kustuta kirje" class="text-mutedText hover:text-white text-sm px-2 py-1">✕</button>
+                </div>`).join('');
+
+            // Graafik (viimased 14 kirjet) + 7 p keskmine
+            const log = all.slice(-14);
             const svg = document.getElementById('weightSvgChart');
             if (log.length < 2) {
                 svg.innerHTML = `<text x="150" y="55" text-anchor="middle" fill="#8E8E93" font-size="11">Salvesta veel üks kaal, et näha graafikut</text>`;
                 return;
             }
-            const minW = Math.min(...log.map(d => d.kg)) - 0.5;
-            const maxW = Math.max(...log.map(d => d.kg)) + 0.5;
+            const offset = all.length - log.length;
+            const avgs = log.map((_, i) => movingAvg(all, offset + i));
+            const vals = log.map(d => d.kg).concat(avgs);
+            const minW = Math.min(...vals) - 0.5;
+            const maxW = Math.max(...vals) + 0.5;
             const span = (maxW - minW) || 1;
-            const pts = log.map((d, idx) => ({
-                x: (idx / (log.length - 1)) * 260 + 20,
-                y: 75 - ((d.kg - minW) / span) * 55,
-                kg: d.kg, date: d.date
-            }));
+            const X = idx => (idx / (log.length - 1)) * 260 + 20;
+            const Y = kg => 75 - ((kg - minW) / span) * 55;
+            const pts = log.map((d, idx) => ({ x: X(idx), y: Y(d.kg), kg: d.kg, date: d.date }));
             const dPath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+            const aPath = avgs.map((v, i) => `${i === 0 ? 'M' : 'L'} ${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ');
+            const labelAll = log.length <= 8;
             svg.innerHTML = `
+                <path d="${aPath}" fill="none" stroke="#FBBF24" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="${dPath}" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-                ${pts.map(pt => `
-                    <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="#0D0D0D" stroke="#FFFFFF" stroke-width="2.5" />
-                    <text x="${pt.x.toFixed(1)}" y="${(pt.y - 9).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="bold">${pt.kg}</text>
+                ${pts.map((pt, i) => `
+                    <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="3.5" fill="#0D0D0D" stroke="#FFFFFF" stroke-width="2" />
+                    ${(labelAll || i === pts.length - 1) ? `<text x="${pt.x.toFixed(1)}" y="${(pt.y - 9).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="bold">${r1(pt.kg)}</text>` : ''}
                 `).join('')}
                 <text x="${pts[0].x}" y="100" text-anchor="middle" fill="#8E8E93" font-size="9">${fmtShort(pts[0].date)}</text>
                 <text x="${pts[pts.length - 1].x}" y="100" text-anchor="middle" fill="#8E8E93" font-size="9">${fmtShort(pts[pts.length - 1].date)}</text>
@@ -2728,6 +3074,7 @@
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) return;
+            syncWakeLock();
             const t = dateKey();
             if (t !== lastToday) {
                 if (viewDate === lastToday) viewDate = t;
@@ -2735,6 +3082,12 @@
                 renderApp();
             }
         });
+
+        if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(() => { /* offline-tugi pole selles keskkonnas saadaval */ });
+            });
+        }
 
         window.onload = () => {
             exDbLoadCache();
