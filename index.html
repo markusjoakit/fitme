@@ -206,6 +206,18 @@
                 <span class="text-white text-lg">›</span>
             </button>
 
+            <!-- Retseptid -->
+            <button onclick="openRecipes()" class="w-full py-3.5 px-4 rounded-2xl bg-cardGrey hover:bg-cardSubtle border border-borderGrey flex items-center justify-between transition">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-zinc-800 text-white flex items-center justify-center text-lg">🍳</div>
+                    <div class="text-left">
+                        <span class="text-sm font-bold text-white block">Retseptid</span>
+                        <span class="text-xs text-mutedText">Enda toidud koostisosadest, portsjonite kaupa</span>
+                    </div>
+                </div>
+                <span class="text-white text-lg">›</span>
+            </button>
+
             <div id="mealsContainer" class="space-y-3"></div>
         </main>
 
@@ -337,6 +349,8 @@
         <!-- ==================== TAB 4: PLAAN ==================== -->
         <main id="tab-plan" class="fade-in hidden flex-1 px-5 pt-4 pb-32 space-y-4">
             <div id="weekSummary" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3"></div>
+            <div id="strengthCard" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3"></div>
+            <div id="medalsCard" class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-3"></div>
             <div class="bg-cardGrey rounded-3xl p-5 border border-borderGrey/60 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <div>
@@ -403,6 +417,16 @@
         </nav>
 
         <!-- ==================== SKANNER / OTSING ==================== -->
+        <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+            <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between">
+                    <h3 id="recipeTitle" class="text-base font-extrabold text-white">Retseptid</h3>
+                    <button onclick="closeRecipes()" aria-label="Sulge" class="w-8 h-8 rounded-full bg-zinc-800 text-mutedText hover:text-white flex items-center justify-center">✕</button>
+                </div>
+                <div id="recipeBody" class="space-y-3"></div>
+            </div>
+        </div>
+
         <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
             <div class="bg-cardGrey border border-borderGrey w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto">
                 <div class="flex items-center justify-between">
@@ -683,6 +707,9 @@
             if (!s.program || !Array.isArray(s.program.days)) s.program = null;
             if (!Array.isArray(s.supplements)) s.supplements = [];
             if (!Array.isArray(s.favFoods)) s.favFoods = [];
+            if (!Array.isArray(s.recipes)) s.recipes = [];
+            if (!Array.isArray(s.medalsSeen)) s.medalsSeen = null;
+            if (!s.manualLifts || typeof s.manualLifts !== 'object') s.manualLifts = {};
             if (!Array.isArray(s.weightHistory) || !s.weightHistory.length) s.weightHistory = [{ date: dateKey(), kg: (s.profile && s.profile.weight) || 74 }];
             if (!s.days || typeof s.days !== 'object') s.days = {};
             return s;
@@ -836,6 +863,9 @@
                 days: {},
                 supplements: [],
                 favFoods: [],
+                recipes: [],
+                medalsSeen: null,
+                manualLifts: {},
                 deloadSnooze: '',
                 activeWorkout: null,
                 workoutHistory: [],
@@ -1403,7 +1433,8 @@
                                         </div>
                                     </div>
                                 `).join('')}
-                            </div>`}
+                            </div>
+                            ${items.length >= 2 ? `<button onclick="saveMealAsRecipe('${meal}')" class="text-[11px] text-mutedText hover:text-white underline">Salvesta retseptiks</button>` : ''}`}
                     </div>`;
             }).join('');
         }
@@ -2898,6 +2929,374 @@
             saveAppState();
         }
 
+
+        // ==================== RETSEPTID ====================
+        let recipeDraft = null;       // {id, name, servings, items[]} kui ehitame retsepti
+        const scaleFood = (it, f) => {
+            const micro = {};
+            Object.keys(it.micro || {}).forEach(k => { const v = it.micro[k]; micro[k] = v == null ? null : Math.round(v * f * 100) / 100; });
+            return { name: it.name, kcal: Math.round(it.kcal * f), prot: r1(it.prot * f), carb: r1(it.carb * f), fat: r1(it.fat * f), micro };
+        };
+        function recipeTotals(items) {
+            const t = { kcal: 0, prot: 0, carb: 0, fat: 0, micro: {} };
+            NUTRIENTS.forEach(n => { t.micro[n.key] = null; });
+            items.forEach(i => {
+                t.kcal += Number(i.kcal) || 0; t.prot += Number(i.prot) || 0; t.carb += Number(i.carb) || 0; t.fat += Number(i.fat) || 0;
+                NUTRIENTS.forEach(n => { const v = i.micro ? i.micro[n.key] : null; if (v != null) t.micro[n.key] = (t.micro[n.key] || 0) + (Number(v) || 0); });
+            });
+            return t;
+        }
+        const perServing = (items, serv) => scaleFood(Object.assign({ name: '' }, recipeTotals(items)), 1 / Math.max(0.25, serv || 1));
+        const macroLine = x => `${x.kcal} kcal · V ${fmtNum(x.prot)} g · R ${fmtNum(x.fat)} g · S ${fmtNum(x.carb)} g`;
+        const inputCls = 'w-full min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white';
+
+        function openRecipes() { recipeDraft = null; $('recipeModal').classList.remove('hidden'); renderRecipeModal(); }
+        function closeRecipes() { $('recipeModal').classList.add('hidden'); recipeDraft = null; }
+
+        function renderRecipeModal() {
+            const body = $('recipeBody');
+            if (recipeDraft) return renderRecipeBuilder(body);
+            $('recipeTitle').textContent = 'Retseptid';
+            const mealOpts = MEAL_NAMES.map(m => `<option value="${m}">${m}</option>`).join('');
+            const list = state.recipes.map(r => {
+                const ps = perServing(r.items, r.servings);
+                return `
+                <div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey/60 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-white">${esc(r.name)}</p>
+                            <p class="text-[11px] text-mutedText">1 portsjon (kokku ${fmtNum(r.servings)}): ${macroLine(ps)}</p>
+                        </div>
+                        <button onclick="deleteRecipe(${r.id})" aria-label="Kustuta" class="text-mutedText hover:text-white text-sm p-1 shrink-0">✕</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="rp_${r.id}" type="number" inputmode="decimal" min="0.25" step="0.25" value="1" class="${inputCls} !w-16 text-center" aria-label="Portsjoneid">
+                        <span class="text-[11px] text-mutedText">portsjonit</span>
+                        <button onclick="addRecipeToDay(${r.id})" class="ml-auto px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold">Lisa päeva</button>
+                        <button onclick="editRecipe(${r.id})" class="px-3 py-1.5 rounded-full bg-zinc-800 text-white text-xs font-bold">Muuda</button>
+                    </div>
+                </div>`;
+            }).join('');
+            body.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-mutedText shrink-0">Söögikord:</span>
+                    <select id="recipeMeal" class="${inputCls}">${mealOpts}</select>
+                </div>
+                ${list || '<p class="text-xs text-mutedText">Retsepte pole veel. Tee uus või salvesta mõni söögikord retseptiks (söögikorra all "Salvesta retseptiks").</p>'}
+                <button onclick="newRecipe()" class="w-full py-3 rounded-2xl bg-white text-black text-sm font-bold">+ Uus retsept</button>`;
+            $('recipeMeal').value = guessMeal();
+        }
+
+        function newRecipe() { recipeDraft = { id: null, name: '', servings: 2, items: [] }; renderRecipeModal(); }
+        function editRecipe(id) {
+            const r = state.recipes.find(x => x.id === id);
+            if (!r) return;
+            recipeDraft = { id: r.id, name: r.name, servings: r.servings, items: JSON.parse(JSON.stringify(r.items)) };
+            renderRecipeModal();
+        }
+        function deleteRecipe(id) {
+            const r = state.recipes.find(x => x.id === id);
+            if (!r || !confirm(`Kustutan retsepti "${r.name}"?`)) return;
+            state.recipes = state.recipes.filter(x => x.id !== id);
+            persist(); renderRecipeModal();
+        }
+        function saveMealAsRecipe(meal) {
+            const items = (getDay(viewDate, false).meals[meal] || []).map(i => ({ name: i.name, kcal: i.kcal, prot: i.prot, carb: i.carb, fat: i.fat, micro: JSON.parse(JSON.stringify(i.micro || {})) }));
+            if (items.length < 1) return;
+            recipeDraft = { id: null, name: '', servings: 1, items };
+            $('recipeModal').classList.remove('hidden');
+            renderRecipeModal();
+        }
+
+        function draftSync() {
+            if (!recipeDraft) return;
+            const n = $('rcpName'), sv = $('rcpServ');
+            if (n) recipeDraft.name = n.value;
+            if (sv) recipeDraft.servings = Math.max(0.25, parseFloat(sv.value) || 1);
+        }
+        function draftPreview() {
+            draftSync();
+            const ps = perServing(recipeDraft.items, recipeDraft.servings);
+            const tot = recipeTotals(recipeDraft.items);
+            const el = $('rcpPreview');
+            if (el) el.innerHTML = `<span class="text-white font-bold">1 portsjon:</span> ${macroLine(ps)}<br><span class="text-mutedText">Kokku: ${Math.round(tot.kcal)} kcal</span>`;
+        }
+        function renderRecipeBuilder(body) {
+            const d = recipeDraft;
+            $('recipeTitle').textContent = d.id ? 'Muuda retsepti' : 'Uus retsept';
+            const staples = ESTONIAN_STAPLES.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('');
+            const quick = state.favFoods.concat(recentFoodList());
+            const quickOpts = quick.map((x, i) => `<option value="${i}">${esc(x.name)} · ${x.kcal} kcal</option>`).join('');
+            body.innerHTML = `
+                <input id="rcpName" type="text" value="${esc(d.name)}" oninput="draftPreview()" placeholder="Retsepti nimi (nt Hommikune kaerapuder)" class="${inputCls}">
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-mutedText shrink-0">Portsjoneid kokku:</span>
+                    <input id="rcpServ" type="number" inputmode="decimal" min="0.25" step="0.25" value="${d.servings}" oninput="draftPreview()" class="${inputCls} !w-20 text-center">
+                </div>
+                <div class="space-y-1.5">
+                    ${d.items.length ? d.items.map((it, i) => `
+                        <div class="bg-pureBlack rounded-xl px-3 py-2 border border-borderGrey/60 flex items-center justify-between gap-2">
+                            <div class="min-w-0"><p class="text-xs font-bold text-white">${esc(it.name)}</p><p class="text-[11px] text-mutedText">${it.kcal} kcal · V ${fmtNum(it.prot)} · R ${fmtNum(it.fat)} · S ${fmtNum(it.carb)}</p></div>
+                            <button onclick="draftSync(); recipeDraft.items.splice(${i},1); renderRecipeModal()" aria-label="Eemalda" class="text-mutedText hover:text-white text-sm p-1">✕</button>
+                        </div>`).join('') : '<p class="text-xs text-mutedText">Lisa koostisosi allpool.</p>'}
+                </div>
+                <div id="rcpPreview" class="text-[11px] text-mutedText leading-relaxed bg-pureBlack rounded-xl px-3 py-2 border border-borderGrey/60"></div>
+
+                <div class="space-y-1.5 border-t border-borderGrey/60 pt-3">
+                    <span class="text-[11px] text-mutedText block">Kiirvalikust (grammides)</span>
+                    <div class="flex gap-2"><select id="rcpStaple" class="${inputCls}">${staples}</select><input id="rcpGrams" type="number" inputmode="decimal" placeholder="g" class="${inputCls} !w-20 text-center"><button onclick="addIngStaple()" class="px-3.5 rounded-xl bg-white text-black text-xs font-bold">+</button></div>
+                </div>
+                ${quick.length ? `<div class="space-y-1.5">
+                    <span class="text-[11px] text-mutedText block">Lemmikutest / viimati kasutatud (sama portsjon)</span>
+                    <div class="flex gap-2"><select id="rcpQuick" class="${inputCls}">${quickOpts}</select><button onclick="addIngQuick()" class="px-3.5 rounded-xl bg-white text-black text-xs font-bold">+</button></div>
+                </div>` : ''}
+                <div class="space-y-1.5">
+                    <span class="text-[11px] text-mutedText block">Käsitsi (kogu kogus kokku)</span>
+                    <input id="rcpMName" type="text" placeholder="Nimi" class="${inputCls}">
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <input id="rcpMK" type="number" inputmode="decimal" placeholder="kcal" class="${inputCls} text-center">
+                        <input id="rcpMP" type="number" inputmode="decimal" placeholder="valk g" class="${inputCls} text-center">
+                        <input id="rcpMF" type="number" inputmode="decimal" placeholder="rasv g" class="${inputCls} text-center">
+                        <input id="rcpMC" type="number" inputmode="decimal" placeholder="süsiv g" class="${inputCls} text-center">
+                    </div>
+                    <button onclick="addIngManual()" class="w-full py-2 rounded-xl bg-zinc-800 text-white text-xs font-bold">Lisa koostisosa</button>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button onclick="recipeDraft = null; renderRecipeModal()" class="flex-1 py-3 rounded-2xl bg-zinc-800 text-white text-sm font-bold">Tühista</button>
+                    <button onclick="saveRecipe()" class="flex-1 py-3 rounded-2xl bg-white text-black text-sm font-bold">Salvesta</button>
+                </div>`;
+            draftPreview();
+        }
+        function addIngStaple() {
+            draftSync();
+            const it = ESTONIAN_STAPLES[parseInt($('rcpStaple').value, 10)];
+            const g = parseFloat($('rcpGrams').value);
+            if (!it || !(g > 0)) return toast('Sisesta kogus grammides');
+            const x = scaleFood(it, g / 100);
+            x.name = `${it.name} (${fmtNum(g)} g)`;
+            recipeDraft.items.push(x);
+            renderRecipeModal();
+        }
+        function addIngQuick() {
+            draftSync();
+            const quick = state.favFoods.concat(recentFoodList());
+            const it = quick[parseInt($('rcpQuick').value, 10)];
+            if (!it) return;
+            recipeDraft.items.push({ name: it.name, kcal: it.kcal, prot: it.prot, carb: it.carb, fat: it.fat, micro: JSON.parse(JSON.stringify(it.micro || {})) });
+            renderRecipeModal();
+        }
+        function addIngManual() {
+            draftSync();
+            const name = $('rcpMName').value.trim();
+            const k = parseFloat($('rcpMK').value);
+            if (!name || !(k >= 0)) return toast('Sisesta nimi ja kalorid');
+            const micro = {}; NUTRIENTS.forEach(n => { micro[n.key] = null; });
+            recipeDraft.items.push({ name, kcal: Math.round(k), prot: parseFloat($('rcpMP').value) || 0, carb: parseFloat($('rcpMC').value) || 0, fat: parseFloat($('rcpMF').value) || 0, micro });
+            renderRecipeModal();
+        }
+        function saveRecipe() {
+            draftSync();
+            const d = recipeDraft;
+            if (!d.name.trim()) return toast('Anna retseptile nimi');
+            if (!d.items.length) return toast('Lisa vähemalt üks koostisosa');
+            const rec = { id: d.id || Date.now(), name: d.name.trim(), servings: d.servings, items: d.items };
+            const i = state.recipes.findIndex(x => x.id === rec.id);
+            if (i >= 0) state.recipes[i] = rec; else state.recipes.push(rec);
+            recipeDraft = null;
+            persist(); renderRecipeModal();
+            toast('Retsept salvestatud');
+        }
+        function addRecipeToDay(id) {
+            const r = state.recipes.find(x => x.id === id);
+            if (!r) return;
+            const p = Math.max(0.25, parseFloat($('rp_' + id).value) || 1);
+            const meal = $('recipeMeal').value;
+            const x = scaleFood(Object.assign({ name: '' }, recipeTotals(r.items)), p / Math.max(0.25, r.servings || 1));
+            x.name = p === 1 ? r.name : `${r.name} (${fmtNum(p)} port.)`;
+            x.id = Date.now() + Math.floor(Math.random() * 1000);
+            getDay(viewDate, true).meals[meal].push(x);
+            closeRecipes();
+            saveAppState();
+            toast(`Lisatud: ${x.name}`);
+        }
+
+        // ==================== JÕUTASE ====================
+        // Ligikaudsed 1RM / kehakaal suhted meestele: [algaja, harjutaja, kesktase, edasijõudnu, elite].
+        // Naistel korrutatakse ~0,6-ga. Protsendid on võrdlus jõusaalikäijatega, mitte kogu elanikkonnaga.
+        const LEVEL_NAMES = ['Algaja', 'Harjutaja', 'Kesktase', 'Edasijõudnu', 'Elite'];
+        const LEVEL_PCT = [5, 20, 50, 80, 95];
+        const LIFTS = [
+            { key: 'bench', name: 'Lamades surumine', r: [0.55, 0.85, 1.2, 1.65, 2.1], re: /lamades surumine kangiga|barbell bench press|^bench press/i, not: /hantli|dumbbell|kalde|incline|decline|close|kitsas/i },
+            { key: 'squat', name: 'Kükk', r: [0.75, 1.25, 1.75, 2.4, 3.0], re: /kükk kangiga|kangiga kükk|back squat|barbell (full |back )?squat|^squat/i, not: /hantli|dumbbell|bulgaaria|hack|front|split|goblet|ees/i },
+            { key: 'deadlift', name: 'Jõutõmme', r: [1.0, 1.5, 2.2, 2.9, 3.6], re: /jõutõmme|deadlift/i, not: /rumeenia|romanian|stiff|hantli|dumbbell|single|ühe/i },
+            { key: 'ohp', name: 'Õlapress kangiga', r: [0.35, 0.6, 0.85, 1.15, 1.45], re: /õlapress kangiga|kangiga õlapress|overhead press|military press|barbell shoulder press|standing barbell press/i, not: /hantli|dumbbell|istudes|seated|masin/i }
+        ];
+        function liftBest(lift) {
+            let best = null;
+            state.workoutHistory.forEach(w => (w.ex || []).forEach(e => {
+                if (!lift.re.test(e.name) || lift.not.test(e.name)) return;
+                (e.sets || []).forEach(st => {
+                    if (!(st.kg > 0) || !(st.reps >= 1) || st.reps > 10) return;
+                    const v = e1rm(st.kg, st.reps);
+                    if (!best || v > best.v) best = { v, label: `${fmtNum(st.kg)} × ${st.reps}` };
+                });
+            }));
+            const man = Number(state.manualLifts[lift.key]) || 0;
+            if (man > 0 && (!best || man >= best.v)) best = { v: man, label: 'sisestatud käsitsi' };
+            return best;
+        }
+        function liftLevel(lift, v) {
+            const bw = Number(state.profile.weight) || 70;
+            const k = state.profile.gender === 'Naine' ? 0.6 : 1;
+            const th = lift.r.map(x => x * bw * k);
+            const ratio = v / bw;
+            let tier = -1;
+            th.forEach((t, i) => { if (v >= t) tier = i; });
+            let pct;
+            if (v < th[0]) pct = 5 * v / th[0];
+            else if (tier >= 4) pct = Math.min(99, 95 + 4 * Math.min(1, (v - th[4]) / (th[4] * 0.25)));
+            else pct = LEVEL_PCT[tier] + (LEVEL_PCT[tier + 1] - LEVEL_PCT[tier]) * (v - th[tier]) / (th[tier + 1] - th[tier]);
+            return { tier, pct: Math.max(1, Math.round(pct)), ratio, next: tier >= 4 ? null : { name: LEVEL_NAMES[tier + 1], kg: th[tier + 1] }, th };
+        }
+        function bestTierOverall() {
+            let b = -1;
+            LIFTS.forEach(l => { const x = liftBest(l); if (x) b = Math.max(b, liftLevel(l, x.v).tier); });
+            return b;
+        }
+        function setManualLift(key, val) {
+            const v = parseFloat(String(val).replace(',', '.'));
+            if (v > 0) state.manualLifts[key] = v; else delete state.manualLifts[key];
+            saveAppState();
+        }
+        function renderStrengthCard() {
+            const bw = Number(state.profile.weight) || 70;
+            const pill = ['bg-zinc-700 text-white', 'bg-sky-500/20 text-sky-300', 'bg-emerald-500/20 text-emerald-300', 'bg-amber-400/20 text-amber-300', 'bg-fuchsia-500/20 text-fuchsia-300'];
+            const rows = LIFTS.map(l => {
+                const b = liftBest(l);
+                const man = state.manualLifts[l.key] || '';
+                const input = `<div class="flex items-center gap-2 mt-2"><span class="text-[10px] text-mutedText">Oma 1RM (kg):</span><input type="number" inputmode="decimal" value="${man}" placeholder="–" onchange="setManualLift('${l.key}', this.value)" class="${inputCls} !w-20 text-center !py-1"></div>`;
+                if (!b) return `<div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey/60"><div class="flex justify-between"><span class="text-sm font-bold text-white">${l.name}</span><span class="text-[11px] text-mutedText">andmeid pole</span></div><p class="text-[11px] text-mutedText mt-1">Logi see harjutus trennis (kuni 10 kordust) või sisesta 1RM käsitsi.</p>${input}</div>`;
+                const lv = liftLevel(l, b.v);
+                const name = lv.tier < 0 ? 'Alustaja' : LEVEL_NAMES[lv.tier];
+                const cls = lv.tier < 0 ? pill[0] : pill[lv.tier];
+                const lo = lv.tier < 0 ? 0 : lv.th[lv.tier];
+                const hi = lv.next ? lv.next.kg : lv.th[4];
+                const prog = lv.next ? Math.max(0, Math.min(100, (b.v - lo) / (hi - lo) * 100)) : 100;
+                return `
+                <div class="bg-pureBlack rounded-2xl p-3.5 border border-borderGrey/60">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-white">${l.name}</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${cls}">${name}</span>
+                    </div>
+                    <p class="text-[11px] text-mutedText mt-1">1RM ~<strong class="text-white">${fmtNum(Math.round(b.v * 2) / 2)} kg</strong> (${b.label}) · ${(Math.round(lv.ratio * 100) / 100).toFixed(2)} × kehakaal</p>
+                    <p class="text-[11px] text-mutedText">Tugevam kui ~<strong class="text-white">${lv.pct}%</strong> jõusaalikäijatest</p>
+                    <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mt-2"><div class="h-full bg-white rounded-full" style="width:${prog}%"></div></div>
+                    <p class="text-[10px] text-mutedText mt-1">${lv.next ? `Järgmine tase (${lv.next.name}): ${fmtNum(Math.round(lv.next.kg / 2.5) * 2.5)} kg, puudu ~${fmtNum(Math.max(0, Math.round((lv.next.kg - b.v) / 2.5) * 2.5))} kg` : 'Kõrgeim tase saavutatud'}</p>
+                    ${input}
+                </div>`;
+            }).join('');
+            $('strengthCard').innerHTML = `
+                <div class="flex items-center justify-between"><h3 class="text-base font-bold text-white">Jõutase</h3><span class="text-[11px] text-mutedText">kehakaal ${r1(bw)} kg</span></div>
+                ${rows}
+                <p class="text-[10px] text-mutedText leading-relaxed">Ligikaudne hinnang (1RM arvutatud seeriast, kuni 10 kordust) ja üldine kehakaalu-põhine tabel, mitte täpne protsentiil. Võrdlus on jõusaalikäijatega. Kogu elanikkonna seas oled tavaliselt veel kõrgemal.</p>`;
+        }
+
+        // ==================== MEDALID ====================
+        function maxWeekStreak() {
+            const counts = {};
+            state.workoutHistory.forEach(h => { const w = weekStart(h.date); counts[w] = (counts[w] || 0) + 1; });
+            const weeks = Object.keys(counts).filter(w => counts[w] >= 2).sort();
+            let best = 0, cur = 0, prev = null;
+            weeks.forEach(w => { cur = (prev && daysBetween(w, prev) === 7) ? cur + 1 : 1; best = Math.max(best, cur); prev = w; });
+            return best;
+        }
+        function maxDayStreak(pred) {
+            const keys = Object.keys(state.days).sort();
+            let best = 0, cur = 0, prev = null;
+            keys.forEach(k => {
+                if (!pred(k)) { cur = 0; prev = null; return; }
+                cur = (prev && daysBetween(k, prev) === 1) ? cur + 1 : 1;
+                best = Math.max(best, cur); prev = k;
+            });
+            return best;
+        }
+        function countPRs() {
+            const hist = state.workoutHistory.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+            const best = {};
+            let prs = 0;
+            hist.forEach(w => (w.ex || []).forEach(e => {
+                let m = 0;
+                (e.sets || []).forEach(st => { if (st.kg > 0) m = Math.max(m, e1rm(st.kg, st.reps)); });
+                if (!m) return;
+                if (best[e.name] != null && m > best[e.name] + 0.01) prs++;
+                best[e.name] = Math.max(best[e.name] || 0, m);
+            }));
+            return prs;
+        }
+        function medalList() {
+            const wk = state.workoutHistory.length;
+            const vol = state.workoutHistory.reduce((a, h) => a + (h.volume || 0), 0);
+            const prs = countPRs();
+            const wStreak = maxWeekStreak();
+            const fStreak = maxDayStreak(k => getIntake(k).foods > 0);
+            const wtTarget = waterTarget();
+            const waterStreak = maxDayStreak(k => ((state.days[k] || {}).water || 0) >= wtTarget);
+            const protStreak = maxDayStreak(k => { const c = getIntake(k); return c.foods > 0 && c.prot >= state.nutrition.targetProt * 0.9; });
+            const pw = perWeekSets(7);
+            const full = MUSCLES.every(m => pw[m] >= muscleRange(m)[0]) ? 1 : 0;
+            const tier = bestTierOverall();
+            const M = (id, icon, title, desc, cur, goal) => ({ id, icon, title, desc, cur: Math.min(cur, goal), goal, done: cur >= goal });
+            return [
+                M('w1', '🏋️', 'Esimene trenn', 'Salvesta oma esimene trenn', wk, 1),
+                M('w10', '💪', '10 trenni', 'Salvesta 10 trenni', wk, 10),
+                M('w25', '🥉', '25 trenni', 'Salvesta 25 trenni', wk, 25),
+                M('w50', '🥈', '50 trenni', 'Salvesta 50 trenni', wk, 50),
+                M('w100', '🥇', '100 trenni', 'Salvesta 100 trenni', wk, 100),
+                M('pr1', '🏆', 'Esimene rekord', 'Püsti uus isiklik rekord', prs, 1),
+                M('pr10', '🏆', '10 rekordit', '10 uut isiklikku rekordit', prs, 10),
+                M('pr25', '👑', '25 rekordit', '25 uut isiklikku rekordit', prs, 25),
+                M('ws4', '🔥', '4 nädalat', 'Vähemalt 2 trenni nädalas 4 nädalat järjest', wStreak, 4),
+                M('ws8', '🔥', '8 nädalat', 'Vähemalt 2 trenni nädalas 8 nädalat järjest', wStreak, 8),
+                M('ws12', '⚡', '12 nädalat', 'Vähemalt 2 trenni nädalas 12 nädalat järjest', wStreak, 12),
+                M('v10', '🧱', '10 000 kg', 'Kogutõstetud maht 10 000 kg', vol, 10000),
+                M('v100', '🏗️', '100 000 kg', 'Kogutõstetud maht 100 000 kg', vol, 100000),
+                M('v500', '🚛', '500 000 kg', 'Kogutõstetud maht 500 000 kg', vol, 500000),
+                M('v1m', '🚀', '1 miljon kg', 'Kogutõstetud maht 1 000 000 kg', vol, 1000000),
+                M('f7', '🍽️', '7 päeva logi', 'Toit logitud 7 päeva järjest', fStreak, 7),
+                M('f30', '📒', '30 päeva logi', 'Toit logitud 30 päeva järjest', fStreak, 30),
+                M('p7', '🥩', 'Valgumeister', 'Valgu siht (90%+) 7 päeva järjest', protStreak, 7),
+                M('h7', '💧', 'Vesi 7 päeva', 'Veesiht täis 7 päeva järjest', waterStreak, 7),
+                M('full', '🎯', 'Täis nädal', 'Kõik lihasrühmad on nädalas sihtvahemikus', full, 1),
+                M('t2', '📈', 'Kesktase', 'Mõni põhitõste kesktasemel', tier + 1, 3),
+                M('t3', '🦾', 'Edasijõudnu', 'Mõni põhitõste edasijõudnu tasemel', tier + 1, 4)
+            ];
+        }
+        function renderMedals() {
+            const list = medalList();
+            const earned = list.filter(m => m.done).map(m => m.id);
+            if (state.medalsSeen === null) {
+                state.medalsSeen = earned; persist();
+            } else {
+                const fresh = list.filter(m => m.done && !state.medalsSeen.includes(m.id));
+                if (fresh.length) {
+                    state.medalsSeen = state.medalsSeen.concat(fresh.map(m => m.id));
+                    persist();
+                    toast(`🏅 Uus medal: ${fresh.map(m => m.title).join(', ')}`);
+                }
+            }
+            $('medalsCard').innerHTML = `
+                <div class="flex items-center justify-between"><h3 class="text-base font-bold text-white">Medalid</h3><span class="text-[11px] text-mutedText">${earned.length} / ${list.length}</span></div>
+                <div class="grid grid-cols-3 gap-2">
+                    ${list.map(m => `
+                        <div class="rounded-2xl p-2.5 text-center border ${m.done ? 'bg-pureBlack border-amber-400/50' : 'bg-pureBlack/50 border-borderGrey/50'}" title="${esc(m.desc)}">
+                            <div class="text-2xl ${m.done ? '' : 'grayscale opacity-30'}">${m.icon}</div>
+                            <p class="text-[11px] font-bold ${m.done ? 'text-white' : 'text-mutedText'} mt-1 leading-tight">${esc(m.title)}</p>
+                            <p class="text-[9px] text-mutedText mt-0.5 leading-tight">${m.done ? 'Saavutatud' : (m.id === 't2' || m.id === 't3' ? esc(m.desc) : (m.goal >= 1000 ? `${Math.round(m.cur).toLocaleString('et-EE')} / ${m.goal.toLocaleString('et-EE')}` : `${fmtNum(m.cur)} / ${m.goal}`))}</p>
+                            ${m.done || m.id === 't2' || m.id === 't3' ? '' : `<p class="text-[9px] text-mutedText/70 mt-0.5 leading-tight">${esc(m.desc)}</p>`}
+                        </div>`).join('')}
+                </div>`;
+        }
+
         function renderWeekSummary() {
             const t = dateKey();
             const keys = [];
@@ -2949,6 +3348,8 @@
                 `${p.gender} • ${p.age} a • ${p.height} cm • ${goalTxt} • ${p.daysPerWeek}× nädalas trenn • Uni ${p.sleepHours} • ${state.nutrition.targetKcal} kcal päevas`;
 
             renderWeekSummary();
+            renderStrengthCard();
+            renderMedals();
             const all = weightSorted();
             const t = dateKey();
             const last7 = all.filter(x => daysBetween(t, x.date) <= 6);
