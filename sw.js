@@ -1,5 +1,5 @@
-// Fitly offline-tugi. Uuendamiseks muuda VERSION.
-const VERSION = 'fitly-v1';
+// FitMe offline-tugi. Uuendamiseks muuda VERSION.
+const VERSION = 'fitme-v1';
 const CDN_HOSTS = ['cdn.tailwindcss.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 const PRECACHE_LOCAL = ['./', 'index.html'];
