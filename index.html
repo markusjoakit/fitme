@@ -517,6 +517,7 @@
                         <div>Rasv: <strong id="foundFat" class="text-white">0g</strong></div>
                     </div>
                     <p id="foundMicro" class="text-[11px] text-mutedText"></p>
+                    <button id="foundCustomDel" onclick="deleteCustomProduct()" class="hidden text-[11px] text-rose-300 underline">Kustuta see salvestatud toode</button>
                     <div class="flex items-end gap-2">
                         <div class="w-24">
                             <label class="text-[10px] text-mutedText block">Kogus (g)</label>
@@ -540,6 +541,10 @@
                     <div id="customFoodForm" class="hidden mt-3 space-y-2.5">
                         <input type="text" id="custName" placeholder="Toidu nimi (nt Kanafilee riisiga)" class="w-full bg-pureBlack border border-borderGrey rounded-xl px-3 py-2 text-xs text-white">
                         <p class="text-[11px] text-mutedText">Kogu portsjoni väärtused (mitte 100 g kohta)</p>
+                        <div class="flex items-center gap-2">
+                            <input type="text" inputmode="decimal" id="custGrams" placeholder="Portsjoni kaal g (nt 100)" class="w-44 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
+                            <p id="custCodeHint" class="hidden text-[11px] text-accent flex-1">Kood jäetakse meelde – järgmine skänn leiab toote ise.</p>
+                        </div>
                         <div class="grid grid-cols-4 gap-2">
                             <input type="text" inputmode="decimal" id="custKcal" placeholder="kcal" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
                             <input type="text" inputmode="decimal" id="custProt" placeholder="Valk" class="min-w-0 bg-pureBlack border border-borderGrey rounded-xl px-2.5 py-2 text-xs text-white">
@@ -566,7 +571,7 @@
                 <div id="pickResults" class="space-y-1.5 overflow-y-auto flex-1 min-h-[120px]"></div>
                 <div class="flex gap-2">
                     
-                    <button onclick="addCustomByName()" class="flex-1 py-3 rounded-full bg-accent text-black font-bold text-xs">Lisa oma nimega (ilma pildita)</button>
+                    <button id="pickCustomBtn" onclick="addCustomByName()" class="flex-1 py-3 rounded-full bg-accent text-black font-bold text-xs">Lisa oma nimega (ilma pildita)</button>
                 </div>
             </div>
         </div>
@@ -738,6 +743,7 @@
             if (!Array.isArray(s.recipes)) s.recipes = [];
             if (!Array.isArray(s.medalsSeen)) s.medalsSeen = null;
             if (!s.manualLifts || typeof s.manualLifts !== 'object') s.manualLifts = {};
+            if (!s.customProducts || typeof s.customProducts !== 'object') s.customProducts = {};
             if (!Array.isArray(s.weightHistory) || !s.weightHistory.length) s.weightHistory = [{ date: dateKey(), kg: (s.profile && s.profile.weight) || 74 }];
             if (!s.days || typeof s.days !== 'object') s.days = {};
             return s;
@@ -894,6 +900,7 @@
                 recipes: [],
                 medalsSeen: null,
                 manualLifts: {},
+                customProducts: {},
                 deloadSnooze: '',
                 activeWorkout: null,
                 workoutHistory: [],
@@ -1702,7 +1709,14 @@
             `).join('');
         }
 
+        let pendingCustomCode = null;
+        function setPendingCode(code) {
+            pendingCustomCode = code || null;
+            const h = document.getElementById('custCodeHint');
+            if (h) h.classList.toggle('hidden', !pendingCustomCode);
+        }
         function closeScannerModal() {
+            setPendingCode(null);
             document.getElementById('scannerModal').classList.add('hidden');
             stopCamera();
         }
@@ -1951,6 +1965,13 @@
 
         // Toote laadimine koodi järgi (kasutab nii skaneerimine kui nimeotsingu tulemus)
         async function loadProductByCode(code) {
+            setPendingCode(null);
+            const mine = state.customProducts && state.customProducts[code];
+            if (mine) {
+                showFoodMsg('Leitud sinu salvestatud toodete hulgast.');
+                showFoundProduct(Object.assign({}, mine, { micro: Object.assign({}, mine.micro || {}), customCode: code }));
+                return;
+            }
             showFoodMsg('Otsin koodi ' + code + '...');
             // proovi uut API-t, vajadusel vana (v0) varuvariandina
             const urls = [
@@ -1971,10 +1992,12 @@
                 const prod = parseOffProduct(j.product, `Toode (${code})`);
                 if (prod) { showFoodMsg(''); showFoundProduct(prod); return; }
                 $('custName').value = j.product.product_name || '';
+                setPendingCode(code);
                 $('customFoodForm').classList.remove('hidden');
                 return showFoodMsg('Toode leiti, aga toitumisandmed puuduvad. Sisesta kalorid käsitsi allpool.', 'err');
             }
             if (r.status === 404 || (j && j.status === 0)) {
+                setPendingCode(code);
                 $('customFoodForm').classList.remove('hidden');
                 return showFoodMsg(`Toodet koodiga ${code} ei ole Open Food Facts andmebaasis. Proovi nimega otsida või sisesta toit käsitsi allpool.`, 'err');
             }
@@ -2047,6 +2070,17 @@
                 ? `Vitamiine/mineraale andmebaasis: ${known.map(x => x.short).join(', ')}. Ülejäänud märgitakse "andmed puuduvad".`
                 : 'Vitamiinide ja mineraalide andmed puuduvad – need ei lähe päevasummasse.';
             document.getElementById('foundProductCard').classList.remove('hidden');
+            document.getElementById('foundCustomDel').classList.toggle('hidden', !prod.customCode);
+        }
+
+        function deleteCustomProduct() {
+            const c = selectedScannedItem && selectedScannedItem.customCode;
+            if (!c || !confirm('Kustutan selle salvestatud toote?')) return;
+            delete state.customProducts[c];
+            selectedScannedItem = null;
+            document.getElementById('foundProductCard').classList.add('hidden');
+            showFoodMsg('Salvestatud toode kustutatud.');
+            persist();
         }
 
         function addFoundProductToMeal() {
@@ -2085,6 +2119,14 @@
             const val = id => { const v = parseNum(document.getElementById(id).value); return isNaN(v) ? 0 : v; };
             const meal = document.getElementById('foundMealTarget').value;
             if (!name) return toast('Sisesta toidu nimi');
+            if (pendingCustomCode) {
+                const g = val('custGrams') > 0 ? val('custGrams') : 100, k = 100 / g;
+                state.customProducts[pendingCustomCode] = {
+                    name, brand: '', kcal: Math.round(val('custKcal') * k), prot: r1(val('custProt') * k),
+                    carb: r1(val('custCarb') * k), fat: r1(val('custFat') * k), micro: offMicro({}),
+                    h: { kcal100: Math.round(val('custKcal') * k), fiber: null, sugar: null, satfat: null, salt: null, nutri: null }
+                };
+            }
             const day = getDay(viewDate, true);
             day.meals[meal].push({
                 id: Date.now(), name,
@@ -2092,10 +2134,11 @@
                 carb: Math.round(val('custCarb')), fat: Math.round(val('custFat')),
                 micro: {}
             });
-            ['custName', 'custKcal', 'custProt', 'custCarb', 'custFat'].forEach(id => { document.getElementById(id).value = ''; });
+            ['custName', 'custKcal', 'custProt', 'custCarb', 'custFat', 'custGrams'].forEach(id => { document.getElementById(id).value = ''; });
+            const remembered = !!pendingCustomCode;
             closeScannerModal();
             saveAppState();
-            toast(`Lisatud: ${name}`);
+            toast(remembered ? `Lisatud ja meelde jäetud: ${name}` : `Lisatud: ${name}`);
         }
 
         // ==================== TRENN ====================
@@ -2228,6 +2271,8 @@
             }
             const toks = norm($('pickQuery').value).split(' ').filter(Boolean);
             const muscle = $('pickMuscleSel').value;
+            const qRaw = $('pickQuery').value.trim();
+            $('pickCustomBtn').textContent = qRaw ? `+ Lisa oma harjutusena: ${qRaw.slice(0, 28)}` : 'Lisa oma nimega (ilma pildita)';
             pickList = exDb.filter(x => {
                 if (x.c === 'stretching' || x.c === 'cardio') return false;
                 const gm = dbMuscle(x);
@@ -2240,7 +2285,7 @@
             }).sort((a, b) => a.n.length - b.n.length).slice(0, 40);
             status.textContent = pickList.length
                 ? `${pickList.length >= 40 ? '40+' : pickList.length} harjutust`
-                : 'Midagi ei leitud. Otsi inglise keeles (nt "curl", "row", "squat") või lisa oma nimega.';
+                : 'Midagi ei leitud. Kirjuta oma harjutuse nimi, vali lihasgrupp ja vajuta all oleval nupul – see lisatakse sinu enda harjutusena.';
             box.innerHTML = pickList.map((x, i) => `
                 <button onclick="pickExercise(${i})" class="w-full flex items-center gap-3 text-left bg-pureBlack border border-borderGrey hover:border-accent rounded-xl p-2">
                     <img src="${esc(exImg(x.i, 0))}" alt="" loading="lazy" class="w-12 h-12 rounded-lg object-cover bg-cardSubtle shrink-0" onerror="this.style.visibility='hidden'">
@@ -2679,40 +2724,46 @@
         let muscleDays = 7;   // vaadeldav ajavahemik päevades (7 / 28 / 56)
 
         // Kaardi tsoonid (vasak pool on joonistatud, mir:true peegeldatakse paremale poole)
+        // ---------- Keha kaart (eest ja tagant): vasak pool joonistatud, parem peegeldatud ----------
+        const SIL = 'M110 42 L104 42 C103 50 102 54 101 58 C94 62 80 62 66 67 C55 69 48 81 47 97 C46 110 44 122 44 134 C41 150 38 172 38 190 L36 194 C31 200 30 212 34 218 C38 222 46 222 50 216 C54 208 54 198 55 192 C57 176 59 152 61 138 C62 124 63 110 62 100 L66 97 C70 112 78 134 85 150 C80 160 78 170 78 180 C76 198 77 222 80 242 C80 252 80 264 83 274 C78 290 78 306 82 320 L82 330 C79 336 78 346 83 351 L101 351 C103 342 101 332 100 322 C103 304 104 288 102 274 C104 262 104 250 106 242 C109 224 110 202 110 184 Z';
+        const MIR = 'transform="translate(220,0) scale(-1,1)"';
+        const both = (d, attrs) => `<path d="${d}" ${attrs} /><path d="${d}" ${attrs} ${MIR} />`;
+        const BASE_COMMON = `
+            ${both(SIL, 'fill="#2A2A2E" stroke="#45454B" stroke-width="1" stroke-linejoin="round"')}
+            <ellipse cx="110" cy="25" rx="15.5" ry="19.5" fill="#2C2C2E" stroke="#3A3A40" stroke-width="1" />`;
+        const BODY_BASE = {
+            front: BASE_COMMON + `
+                ${both('M104 62 C96 64 86 66 76 70', 'fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1" stroke-linecap="round"')}
+                <circle cx="110" cy="150" r="1.6" fill="#3A3A40" />
+                ${both('M89 244 C85 250 85 258 90 262 C96 264 102 260 102 252 C102 247 98 244 94 244 Z', 'fill="#2C2C2E" stroke="#3A3A40" stroke-width="0.8"')}`,
+            back: BASE_COMMON + `
+                <path d="M110 56 L110 180" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1" stroke-dasharray="2 3" />`
+        };
         const ZONES = {
             front: [
-                { m: 'Trapets', mir: true, d: 'M108 54 L90 58 L76 66 L88 70 L108 62 Z' },
-                { m: 'Külgõlg', mir: true, d: 'M76 66 C62 68 52 80 53 98 L72 96 C70 84 72 74 76 66 Z' },
-                { m: 'Esiõlg', mir: true, d: 'M76 66 L88 70 L84 92 L72 96 C70 84 72 74 76 66 Z' },
-                { m: 'Rind', mir: true, d: 'M88 70 L108 64 L108 110 C94 114 82 108 78 100 L84 92 Z' },
-                { m: 'Biitseps', mir: true, d: 'M53 100 L72 98 L70 134 L55 132 Z' },
-                { m: 'Käsivarred', mir: true, d: 'M55 136 L70 137 L65 190 L50 188 Z' },
-                { m: 'Kõht', mir: false, d: 'M88 114 L132 114 L130 172 L90 172 Z' },
-                { m: 'Kvadriitseps', mir: true, d: 'M76 180 L108 178 L104 258 L78 258 Z' },
-                { m: 'Sääred', mir: true, d: 'M78 268 L104 268 L100 334 L82 334 Z' }
+                { m: 'Trapets', mir: true, d: 'M104 46 C103 52 102 56 101 59 C94 62 82 62 66 68 C70 71 76 72 82 70 C92 66 100 63 106 60 Z', f: 'M100 54 C94 60 86 64 76 68' },
+                { m: 'Külgõlg', mir: true, d: 'M67 67 C55 68 47 80 47 97 C50 99 53 100 55 100 C55 88 59 77 66 71 Z', f: 'M52 94 C52 86 55 78 60 72' },
+                { m: 'Esiõlg', mir: true, d: 'M66 71 C59 77 55 88 55 100 C60 100 66 98 69 96 C69 87 73 78 80 73 C75 72 70 71 66 71 Z', f: 'M62 76 C58 84 58 92 60 98' },
+                { m: 'Rind', mir: true, d: 'M108 70 C98 68 88 70 80 73 C72 79 68 90 71 100 C80 109 96 111 108 105 Z', f: 'M107 77 C98 79 89 83 80 89 M107 87 C98 89 88 93 77 97 M107 97 C98 100 88 103 74 102' },
+                { m: 'Biitseps', mir: true, d: 'M48 100 C44 112 44 124 45 134 L60 137 C62 125 63 112 62 101 C58 103 52 103 48 100 Z', f: 'M53 105 C51 116 52 126 54 135' },
+                { m: 'Käsivarred', mir: true, d: 'M44 138 C41 154 39 174 38 190 L55 192 C57 176 59 154 61 139 Z', f: 'M49 142 C46 158 45 174 46 190 M55 144 C53 160 52 176 52 190' },
+                { m: 'Kõht', mir: true, d: 'M99.5 111 L108.5 111 L108.5 122 C108.5 124 107 124.5 105 124.5 L102 124.5 C100 124.5 99.5 123 99.5 122 Z M99.5 127 L108.5 127 L108.5 138 C108.5 140 107 140.5 105 140.5 L102 140.5 C100 140.5 99.5 139 99.5 138 Z M99.5 143 L108.5 143 L108.5 154 C108.5 156 107 156.5 105 156.5 L102 156.5 C100 156.5 99.5 155 99.5 154 Z M99.5 159 L108.5 159 L108.5 168 C108.5 170 107 171 105 171 L102 171 C100 171 99.5 169 99.5 168 Z M95 111 L86 115 C80 128 80 144 85 157 L95 168 C91 150 91 130 95 111 Z' },
+                { m: 'Kvadriitseps', mir: true, d: 'M108 178 C96 174 82 180 79 198 C77 214 78 230 82 243 C90 247 100 246 106 243 C109 224 110 200 108 178 Z', f: 'M97 184 C95 204 96 226 98 242 M89 188 C86 206 86 226 89 244' },
+                { m: 'Sääred', mir: true, d: 'M85 276 C81 292 81 308 85 322 L98 322 C101 308 102 292 100 276 Z', f: 'M92 282 C91 296 91 310 92 320' }
             ],
             back: [
-                { m: 'Trapets', mir: false, d: 'M110 52 L134 60 L150 68 L132 98 L110 118 L88 98 L70 68 L86 60 Z' },
-                { m: 'Lai selg', mir: true, d: 'M76 100 L106 120 L106 156 L86 156 C78 138 74 118 76 100 Z' },
-                { m: 'Keskselg', mir: false, d: 'M98 100 L122 100 L120 138 L100 138 Z' },
-                { m: 'Alaselg', mir: false, d: 'M92 158 L128 158 L126 182 L94 182 Z' },
-                { m: 'Tagaõlg', mir: true, d: 'M72 70 C58 72 52 84 53 98 L70 98 L76 76 Z' },
-                { m: 'Triitseps', mir: true, d: 'M53 100 L70 98 L68 134 L55 132 Z' },
-                { m: 'Käsivarred', mir: true, d: 'M55 136 L70 137 L65 190 L50 188 Z' },
-                { m: 'Tuharad', mir: true, d: 'M78 186 L110 184 L110 218 C94 224 80 216 78 186 Z' },
-                { m: 'Tagareis', mir: true, d: 'M78 222 L108 220 L104 262 L80 262 Z' },
-                { m: 'Sääred', mir: true, d: 'M78 268 L104 268 L100 334 L82 334 Z' }
+                { m: 'Trapets', mir: true, d: 'M110 46 C104 48 99 53 95 58 C87 62 77 64 69 68 L78 78 C90 84 100 96 110 112 Z', f: 'M107 54 C103 70 103 92 107 108' },
+                { m: 'Tagaõlg', mir: true, d: 'M67 67 C55 68 47 80 47 97 C52 100 58 100 62 98 C63 88 68 76 76 72 C74 69 70 67 67 67 Z', f: 'M54 92 C54 84 58 76 64 71' },
+                { m: 'Keskselg', mir: true, d: 'M76 80 C72 92 74 104 80 112 C90 114 102 118 110 122 L110 114 C100 100 90 90 80 80 Z', f: 'M90 100 C96 102 102 108 108 116' },
+                { m: 'Lai selg', mir: true, d: 'M66 100 C68 116 76 136 90 150 C98 152 104 152 110 152 L110 124 C102 120 90 114 80 112 C74 108 70 104 66 100 Z', f: 'M104 128 C92 126 82 118 74 106 M104 142 C92 140 82 132 76 120' },
+                { m: 'Alaselg', mir: true, d: 'M110 154 L96 154 C94 160 94 168 96 174 L110 178 Z', f: 'M103 158 L103 174' },
+                { m: 'Tuharad', mir: true, d: 'M110 178 C96 174 82 178 78 192 C76 206 88 216 110 214 Z', f: 'M100 186 C90 190 84 198 83 208' },
+                { m: 'Tagareis', mir: true, d: 'M108 218 C94 216 80 220 78 236 C78 244 80 250 84 254 L105 254 C108 240 110 230 108 218 Z', f: 'M96 222 C94 232 94 244 96 252 M88 224 C86 234 86 244 88 252' },
+                { m: 'Triitseps', mir: true, d: 'M48 100 C44 112 44 124 45 134 L60 137 C62 125 63 112 62 101 C58 103 52 103 48 100 Z', f: 'M53 106 C51 118 52 128 54 135 M58 108 C58 118 59 128 59 135' },
+                { m: 'Käsivarred', mir: true, d: 'M44 138 C41 154 39 174 38 190 L55 192 C57 176 59 154 61 139 Z', f: 'M49 142 C46 158 45 174 46 190 M55 144 C53 160 52 176 52 190' },
+                { m: 'Sääred', mir: true, d: 'M84 262 C78 276 78 296 84 316 L99 316 C105 298 106 278 102 262 Z', f: 'M91 268 C89 286 89 302 91 314' }
             ]
         };
-
-        const BODY_BASE = `
-            <circle cx="110" cy="30" r="19" fill="#2C2C2E" />
-            <rect x="101" y="48" width="18" height="14" rx="4" fill="#2C2C2E" />
-            <rect x="72" y="62" width="76" height="120" rx="12" fill="#232326" />
-            <rect x="76" y="176" width="30" height="90" rx="8" fill="#232326" /><rect x="114" y="176" width="30" height="90" rx="8" fill="#232326" />
-            <rect x="48" y="96" width="24" height="96" rx="8" fill="#232326" /><rect x="148" y="96" width="24" height="96" rx="8" fill="#232326" />
-            <rect x="78" y="336" width="26" height="14" rx="5" fill="#2C2C2E" /><rect x="116" y="336" width="26" height="14" rx="5" fill="#2C2C2E" />
-            <rect x="46" y="192" width="22" height="14" rx="5" fill="#2C2C2E" /><rect x="152" y="192" width="22" height="14" rx="5" fill="#2C2C2E" />`;
 
         // Pidev värviskaala: 0 seeriat = hall, siht täidetud = oranž
         function heatColor(sets, muscle) {
@@ -2727,12 +2778,15 @@
         }
 
         function bodySvgHtml(side, perWeek, colorFn) {
-            const zones = ZONES[side].map(z => {
+            const list = ZONES[side].slice().sort((a, b) => (a.m === selectedMuscle) - (b.m === selectedMuscle));
+            const zones = list.map(z => {
                 const cls = 'muscle-zone' + (z.m === selectedMuscle ? ' muscle-active' : '');
-                const base = `class="${cls}" onclick="pickMuscle('${z.m}')" fill="${colorFn ? colorFn(z.m) : heatColor(perWeek[z.m], z.m)}" stroke="#0D0D0D" stroke-width="1"`;
-                return `<path ${base} d="${z.d}" />` + (z.mir ? `<path ${base} d="${z.d}" transform="translate(220,0) scale(-1,1)" />` : '');
+                const fill = colorFn ? colorFn(z.m) : heatColor(perWeek[z.m], z.m);
+                const attrs = `class="${cls}" onclick="pickMuscle('${z.m}')" fill="${fill}" stroke="#0D0D0D" stroke-width="1" stroke-linejoin="round"`;
+                const fib = z.f ? both(z.f, 'fill="none" stroke="rgba(13,13,13,0.5)" stroke-width="0.8" stroke-linecap="round" pointer-events="none"') : '';
+                return `<path d="${z.d}" ${attrs} />` + (z.mir ? `<path d="${z.d}" ${attrs} ${MIR} />` : '') + fib;
             }).join('');
-            return BODY_BASE + zones;
+            return BODY_BASE[side] + zones;
         }
 
         function weekIndex(dateStr) {
@@ -3176,10 +3230,10 @@
             { id: 'ohp', name: 'Õlapress (kang)', m: ['Esiõlg'], r: [0.35, 0.6, 0.85, 1.15, 1.45], re: /õlapress kangiga|kangiga õlapress|overhead press|military press|barbell shoulder press|standing barbell press/i, not: /hantli|dumbbell|istudes|seated|masin/i },
             { id: 'dbpress', name: 'Õlgade surumine (hantlid)', m: ['Esiõlg'], r: [0.15, 0.27, 0.4, 0.55, 0.7], re: /õlgade surumine hantlitega|dumbbell shoulder press|seated dumbbell press|arnold press/i, not: /^$/ },
             { id: 'lateral', name: 'Küljelendamine', m: ['Külgõlg'], r: [0.05, 0.09, 0.14, 0.2, 0.28], re: /küljelendamine|lendamine küljele|lateral raise|side lateral/i, not: /rear|reverse|tagaõla|front/i },
-            { id: 'reardelt', name: 'Tagaõla lendamine', m: ['Tagaõlg'], r: [0.05, 0.09, 0.15, 0.21, 0.28], re: /tagaõla lendamine|rear delt|reverse fly|bent over (dumbbell )?(reverse|rear)|face pull/i, not: /^$/ },
+            { id: 'reardelt', name: 'Tagaõla lendamine', m: ['Tagaõlg'], r: [0.05, 0.09, 0.15, 0.21, 0.28], re: /tagaõla lendamine|rear delt|reverse (machine )?fl(y|ye)s?|reverse pec|bent over (dumbbell )?(reverse|rear)|face pull/i, not: /^$/ },
             { id: 'shrug', name: 'Õlakehitused (hantlid)', m: ['Trapets'], r: [0.25, 0.4, 0.6, 0.85, 1.1], re: /õlakehitused|shrug/i, not: /kang|barbell/i },
             { id: 'pushdown', name: 'Triitsepsi allasurumine', m: ['Triitseps'], r: [0.25, 0.4, 0.6, 0.85, 1.1], re: /triitsepsi allasurumine|triceps? pushdown|pressdown/i, not: /^$/ },
-            { id: 'overheadtri', name: 'Triitsepsi sirutus pea kohal', m: ['Triitseps'], r: [0.2, 0.35, 0.55, 0.75, 1.0], re: /sirutus pea kohal|overhead (triceps )?extension|triceps extension/i, not: /^$/ },
+            { id: 'overheadtri', name: 'Triitsepsi sirutus pea kohal', m: ['Triitseps'], r: [0.2, 0.35, 0.55, 0.75, 1.0], re: /sirutus pea kohal|overhead (triceps )?extension|triceps? extension/i, not: /one arm|single arm|ühe käe/i },
             { id: 'curl', name: 'Biitsepsi tõsted (hantlid)', m: ['Biitseps'], r: [0.1, 0.18, 0.28, 0.4, 0.52], re: /biitseps kaldpingil|dumbbell (bicep|biceps) curl|alternate (dumbbell )?(bicep )?curl|incline dumbbell curl/i, not: /hammer/i },
             { id: 'preacher', name: 'Preacher-tõsted', m: ['Biitseps'], r: [0.2, 0.35, 0.55, 0.75, 0.95], re: /preacher|barbell curl|ez-?bar curl/i, not: /^$/ },
             { id: 'hammer', name: 'Haamertõsted', m: ['Biitseps', 'Käsivarred'], r: [0.12, 0.2, 0.3, 0.42, 0.55], re: /hammer|haamer/i, not: /^$/ },
@@ -3194,6 +3248,12 @@
             { id: 'deadlift', name: 'Jõutõmme', m: ['Tagareis', 'Alaselg', 'Tuharad'], r: [1.0, 1.5, 2.2, 2.9, 3.6], re: /jõutõmme|deadlift/i, not: /rumeenia|romanian|stiff|hantli|dumbbell|single|ühe/i },
             { id: 'hipthrust', name: 'Puusatõste kangiga', m: ['Tuharad'], r: [0.5, 1.0, 1.6, 2.3, 3.0], re: /puusatõste kangiga|hip thrust/i, not: /^$/ },
             { id: 'calf', name: 'Säärepress', m: ['Sääred'], r: [0.5, 0.9, 1.4, 2.0, 2.7], re: /säärepress|calf raise|standing calf/i, not: /^$/ },
+            { id: 'onearmtri', name: 'Triitsepsi sirutus (ühe käe kaabel)', m: ['Triitseps'], r: [0.08, 0.15, 0.24, 0.34, 0.45], re: /(one|single) arm.*tricep|tricep.*(one|single) arm|ühe käe.*triitseps/i, not: /^$/ },
+            { id: 'skull', name: 'Skullcrusher (lamades)', m: ['Triitseps'], r: [0.15, 0.28, 0.42, 0.58, 0.75], re: /skull ?crusher|lying (triceps|tricep) (extension|press)|french press|lamades triitseps/i, not: /^$/ },
+            { id: 'dips', name: 'Toenglus (kehakaal + lisa)', m: ['Triitseps', 'Rind'], r: [1.0, 1.25, 1.55, 1.9, 2.3], kind: 'pull', re: /\bdips?\b|toenglus/i, not: /bench|machine|assisted|abil/i },
+            { id: 'machbench', name: 'Rinnapress (masin)', m: ['Rind'], r: [0.4, 0.7, 1.0, 1.4, 1.8], re: /machine (bench|chest) press|chest press|masin.*(rinna|lamades)/i, not: /incline/i },
+            { id: 'machohp', name: 'Õlapress (masin)', m: ['Esiõlg'], r: [0.25, 0.45, 0.65, 0.9, 1.15], re: /machine shoulder|shoulder.*machine|õlapress masin|masin.*õla/i, not: /^$/ },
+            { id: 'lunge', name: 'Väljaasted (hantlid)', m: ['Kvadriitseps', 'Tuharad'], r: [0.15, 0.25, 0.4, 0.55, 0.7], re: /lunge|väljaaste/i, not: /^$/ },
             { id: 'cablecrunch', name: 'Kõhutõmme kaablis', m: ['Kõht'], r: [0.3, 0.5, 0.75, 1.05, 1.4], re: /kõhutõmme|cable crunch/i, not: /^$/ }
         ];
         const stdFor = name => STDS.find(d => d.re.test(name) && !d.not.test(name)) || null;
